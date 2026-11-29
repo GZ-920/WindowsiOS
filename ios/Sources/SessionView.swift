@@ -39,6 +39,15 @@ struct SessionView: View {
                         )
                         .frame(maxHeight: .infinity, alignment: laptopActive ? .top : .center)
                 }
+
+                // iPad: no physical keyboard deck, so offer a floating on-screen trackpad.
+                if DeviceProfile.isPad && vm.ipadTrackpadVisible {
+                    FloatingTrackpadPanel(vm: vm)
+                        .padding(.trailing, 22)
+                        .padding(.bottom, 26)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
             }
             .onChange(of: size) { _, newSize in
                 WinIOSBridge.shared.updateScreenSize(newSize, scale: UIScreen.main.scale)
@@ -191,7 +200,7 @@ struct SessionView: View {
             // Sculpted Obsidian-Sapphire Studio Backdrop (eliminates dead-flat black letterbox bars!)
             studioObsidianBackdrop(size: geo.size)
 
-            if isPortrait {
+            if isPortrait && !DeviceProfile.isPad {
                 // Unfolded Portrait Studio Canvas: Framed PixelSense Display + Sleek Studio Telemetry & Quick Deck
                 VStack(spacing: 14) {
                     Spacer(minLength: safeTop + (vm.controlBarVisible ? 44 : 8))
@@ -328,7 +337,7 @@ struct SessionView: View {
     private func surfaceStudioFooterStrip(viewportSize: CGSize) -> some View {
         VStack(spacing: 10) {
             HStack {
-                Text("DEVICE_NAME = SURFACE_DUO_ULTRA")
+                Text(DeviceProfile.isPad ? "DEVICE_NAME = IPAD" : "DEVICE_NAME = SURFACE_DUO_ULTRA")
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .tracking(1.1)
                     .foregroundStyle(Color(red: 0.72, green: 0.80, blue: 0.95).opacity(0.55))
@@ -347,12 +356,20 @@ struct SessionView: View {
 
             // Quick Studio Action Strip for Portrait Open Mode
             HStack(spacing: 8) {
-                studioQuickTile(title: "Laptop Deck", icon: "laptopcomputer", prominent: true) {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                        vm.postureMode = .laptop
-                        vm.systemKeyboardVisible = false
+                if DeviceProfile.isPad {
+                    studioQuickTile(title: "Trackpad", icon: "rectangle.and.hand.point.up.left", active: vm.ipadTrackpadVisible) {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                            vm.ipadTrackpadVisible.toggle()
+                        }
                     }
-                    SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
+                } else {
+                    studioQuickTile(title: "Laptop Deck", icon: "laptopcomputer", prominent: true) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                            vm.postureMode = .laptop
+                            vm.systemKeyboardVisible = false
+                        }
+                        SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
+                    }
                 }
 
                 studioQuickTile(title: "Antigravity", icon: "sparkles") {
@@ -451,12 +468,20 @@ struct SessionView: View {
                 }
                 .buttonStyle(.plain)
 
-                studioPillItem(icon: "laptopcomputer", label: "Laptop") {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                        vm.postureMode = .laptop
-                        vm.systemKeyboardVisible = false
+                if DeviceProfile.isPad {
+                    studioPillItem(icon: "rectangle.and.hand.point.up.left", label: "Pad", active: vm.ipadTrackpadVisible) {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                            vm.ipadTrackpadVisible.toggle()
+                        }
                     }
-                    SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
+                } else {
+                    studioPillItem(icon: "laptopcomputer", label: "Laptop") {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                            vm.postureMode = .laptop
+                            vm.systemKeyboardVisible = false
+                        }
+                        SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
+                    }
                 }
 
                 studioPillItem(icon: "sparkles", label: "Antigravity") {

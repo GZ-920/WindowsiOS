@@ -111,6 +111,8 @@ enum SceneOrientationController {
     /// When entering Laptop Mode on the unfolded iPhone Duo inner canvas (951x669 -> 669x951),
     /// rotate to Portrait so the physical hinge runs horizontally between the top screen and bottom keyboard deck.
     static func alignForLaptopPostureIfLandscape(size: CGSize) {
+        // iPad: no hinge, no forced rotation — the Studio canvas is already the right shape.
+        guard DeviceProfile.supportsHinge else { return }
         guard size.width > size.height, max(size.width, size.height) > 780 else { return }
         guard let scene = activeWindowScene() else { return }
         currentPreferred = .portrait

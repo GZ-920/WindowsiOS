@@ -88,6 +88,7 @@ final class VMViewModel: ObservableObject {
     @Published var systemKeyboardVisible: Bool = false
     @Published var activeSafariURL: IdentifiableURL? = nil
     @Published var useSafariForOAuth: Bool = WinIOSBridge.shared.useSafariForGuestLinks
+    @Published var ipadTrackpadVisible: Bool = false
 
     private var didAutoLaunchAttempt = false
     private var oauthPollTimer: Timer? = nil
@@ -134,6 +135,11 @@ final class VMViewModel: ObservableObject {
     }
 
     func isLaptopLayoutActive(for size: CGSize) -> Bool {
+        // iPad has no foldable hinge. Keep Windows full-screen in Auto mode instead of
+        // dropping into the Duo's two-panel clamshell on portrait.
+        if DeviceProfile.isPad && postureMode == .auto {
+            return false
+        }
         switch postureMode {
         case .laptop:
             return true
@@ -157,6 +163,8 @@ final class VMViewModel: ObservableObject {
     }
 
     func updateHinge(statusRaw: Int, angleDegrees: Double?, viewportSize: CGSize) {
+        // No hinge on iPad — never let a stray status flip the layout.
+        guard DeviceProfile.supportsHinge else { return }
         let wasPartiallyOpen = (hingeStatusRaw == 2)
         hingeStatusRaw = statusRaw
         hingeAngleDegrees = angleDegrees

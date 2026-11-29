@@ -1,0 +1,121 @@
+name: build-ipa
+
+# Cloud build for WindowsiOS (unsigned, ad-hoc signed .ipa).
+# Produces an installable-by-tooling IPA without a paid Apple developer account:
+# the app is never signed with a certificate, ldid ad-hoc signs it at the end.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "core/**"
+      - "host/**"
+      - "devices/**"
+      - "scripts/build_ios_deps.sh"
+      - "Makefile"
+      - ".github/workflows/build-ipa.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build tools
+        run: |
+          brew update >/dev/null || true
+          for pkg in xcodegen meson ninja pkg-config ldid; do
+            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg" || true
+          done
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+          export PATH="$(brew --prefix)/bin:$PATH"
+          xcodegen --version || true
+          meson --version || true
+          ninja --version || true
+          ldid -v || true
+
+      - name: Cache iOS dependencies (libffi / glib / libslirp)
+        uses: actions/cache@v4
+        with:
+          path: |
+            work/ios_deps_build
+            ios/deps
+          key: iosdeps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_ios_deps.sh') }}
+
+      - name: Build iOS dependencies
+        run: |
+          chmod +x scripts/build_ios_deps.sh
+          ./scripts/build_ios_deps.sh
+
+      - name: Build engine static library (libwinvm.a)
+        run: |
+          make ios-lib -j"$(sysctl -n hw.ncpu)"
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate --spec ios/project.yml
+
+      - name: Build app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/WindowsiOS.xcodeproj \
+            -scheme WindowsiOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build.log
+
+      - name: Package + ad-hoc sign IPA
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/WindowsiOS.app"
+          test -d "$APP"
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -Sios/WindowsiOS.entitlements "$APP/WindowsiOS" || true
+          fi
+          rm -rf Payload WindowsiOS-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry WindowsiOS-unsigned.ipa Payload
+          ls -lh WindowsiOS-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist" || true
+
+      - name: Upload IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindowsiOS-unsigned-ipa
+          path: WindowsiOS-unsigned.ipa
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
