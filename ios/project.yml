@@ -66,6 +66,8 @@ targets:
         PROVISIONING_PROFILE_SPECIFIER: "WindowsiOS Duo Dev"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: $(PROJECT_DIR)/Sources/Native/WindowsiOS-Bridging-Header.h
+        # Duo-only: uncomment when building with the iOS 27.1+ SDK to re-enable UIHingeInteraction.
+        # SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WINIOS_HINGE_INTERACTION
         HEADER_SEARCH_PATHS:
           - $(inherited)
           - $(PROJECT_DIR)/../core

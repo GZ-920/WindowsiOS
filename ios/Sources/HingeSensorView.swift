@@ -165,6 +165,14 @@ final class HingeObserverViewController: UIViewController {
     private func installHingeObserverIfAvailable() {
         guard !didInstallHinge else { return }
         didInstallHinge = true
+
+        // `UIHingeInteraction` only exists in the iOS 27.1+ SDK. Compiling against an earlier
+        // SDK (Xcode 26.x, the only one on CI runners) turns the symbol into a hard error,
+        // so the sensor is opt-in: define WINIOS_HINGE_INTERACTION and build with an SDK that
+        // has the type to restore live hinge-angle tracking on the Duo. Without the flag the
+        // layout still falls back to the unfolded-inner-screen geometry check, so the Duo keeps
+        // its clamshell posture from size alone, and iPads never enter it at all.
+        #if WINIOS_HINGE_INTERACTION
         guard NSClassFromString("UIHingeInteraction") != nil else { return }
         if #available(iOS 27.1, *) {
             let interaction = UIHingeInteraction { [weak self] _, update in
@@ -181,6 +189,7 @@ final class HingeObserverViewController: UIViewController {
             }
             view.addInteraction(interaction)
         }
+        #endif
     }
 }
 
