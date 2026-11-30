@@ -210,6 +210,16 @@ exit
     & bcdboot.exe "${winLetter}:\Windows" /s "${efiLetter}:" /f UEFI
     if ($LASTEXITCODE -ne 0) { throw 'bcdboot failed.' }
 
+    # bcdboot run from an x64 host can leave an x64 bootmgfw.efi behind. The VM boots
+    # ARM64, so force the boot manager that came with the applied ARM64 image.
+    $armBoot = "${winLetter}:\Windows\Boot\EFI\bootmgfw.efi"
+    $espBoot = "${efiLetter}:\EFI\Microsoft\Boot\bootmgfw.efi"
+    if (Test-Path $armBoot) {
+        Copy-Item $armBoot $espBoot -Force
+        Write-Host '      ARM64 bootmgfw.efi placed on the ESP.' -ForegroundColor DarkGray
+    }
+    if (-not (Test-Path "${efiLetter}:\EFI\Microsoft\Boot\BCD")) { throw 'ESP has no BCD store.' }
+
     if ($VirtioIso) {
         Write-Host "[6/8] Injecting virtio NetKVM driver..." -ForegroundColor Cyan
         $vio = Mount-Iso $VirtioIso
