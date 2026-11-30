@@ -40,7 +40,8 @@ param(
     [string]$OutDir = (Join-Path $PSScriptRoot 'win11-out'),
     [string]$VirtioIso = '',
     [int]$DiskGB = 32,
-    [string]$QemuShareDir = ''
+    [string]$QemuShareDir = '',
+    [switch]$ReuseWim
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,7 +158,9 @@ try {
     $srcWim = Join-Path $srcRoot 'install.wim'
     $srcEsd = Join-Path $srcRoot 'install.esd'
 
-    if (Test-Path $srcWim) {
+    if ($ReuseWim -and (Test-Path $wim)) {
+        Write-Host "      reusing existing $wim" -ForegroundColor DarkGray
+    } elseif (Test-Path $srcWim) {
         Copy-Item $srcWim $wim -Force
     } elseif (Test-Path $srcEsd) {
         Write-Host '      install.esd found - exporting to WIM (takes a few minutes)...'
@@ -211,12 +214,18 @@ exit
     if ($LASTEXITCODE -ne 0) { throw 'bcdboot failed.' }
 
     # bcdboot run from an x64 host can leave an x64 bootmgfw.efi behind. The VM boots
-    # ARM64, so force the boot manager that came with the applied ARM64 image.
+    # ARM64, so force the boot manager that came with the applied ARM64 image, on both
+    # the vendor path and the removable-media fallback path EDK2 scans by itself.
     $armBoot = "${winLetter}:\Windows\Boot\EFI\bootmgfw.efi"
     $espBoot = "${efiLetter}:\EFI\Microsoft\Boot\bootmgfw.efi"
+    $espFallbackDir = "${efiLetter}:\EFI\Boot"
     if (Test-Path $armBoot) {
         Copy-Item $armBoot $espBoot -Force
-        Write-Host '      ARM64 bootmgfw.efi placed on the ESP.' -ForegroundColor DarkGray
+        New-Item -ItemType Directory -Force -Path $espFallbackDir | Out-Null
+        Copy-Item $armBoot (Join-Path $espFallbackDir 'BOOTAA64.EFI') -Force
+        Write-Host '      ARM64 bootmgfw.efi placed on the ESP (vendor + \EFI\Boot\BOOTAA64.EFI).' -ForegroundColor DarkGray
+    } else {
+        Write-Warning "No ARM64 bootmgfw.efi at $armBoot"
     }
     if (-not (Test-Path "${efiLetter}:\EFI\Microsoft\Boot\BCD")) { throw 'ESP has no BCD store.' }
 
