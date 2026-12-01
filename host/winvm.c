@@ -264,6 +264,10 @@ void hv_winvm_flush_disks(void) {
     if (disk0.fd >= 0) hv_disk_sync(&disk0);
 }
 
+void hv_winvm_cpu_pcs(uint64_t pc[HV_MAX_CPUS]) {
+    for (int i = 0; i < ncpus; i++) pc[i] = cpus[i].pc;
+}
+
 int hv_winvm_run_cpu0(void) {
     prepare_cpu_thread();
     for (;;) {

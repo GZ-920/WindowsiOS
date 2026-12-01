@@ -32,6 +32,8 @@ int hv_winvm_run_cpu0(void);
 void hv_winvm_stop(void);
 void hv_winvm_power_button(void);
 void hv_winvm_flush_disks(void);
+/* Current guest PC of every vCPU (hang diagnostics). */
+void hv_winvm_cpu_pcs(uint64_t pc[HV_MAX_CPUS]);
 
 /* Display & screenshot hooks (any thread) */
 void hv_winvm_set_display_layer(void *ca_metal_layer);
