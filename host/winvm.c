@@ -146,6 +146,17 @@ int hv_winvm_create(const HvWinVmConfig *c, char *err, size_t errlen) {
     if (!c || !c->code_fd || !c->vars_fd)
         return fail(err, errlen, "UEFI firmware (code.fd) and NVRAM (vars.fd) are required.");
 
+    /* Optional stderr capture: WINIOS_STDERR_FILE=/path/to/file redirects engine
+     * diagnostics (exceptions, boot progress) there instead of the console. */
+    const char *sef = getenv("WINIOS_STDERR_FILE");
+    if (sef && *sef) {
+        FILE *sf = fopen(sef, "a");
+        if (sf) {
+            dup2(fileno(sf), STDERR_FILENO);
+            fclose(sf);
+        }
+    }
+
     atomic_store(&stop_requested, 0);
 
     struct sigaction ill = {.sa_flags = SA_SIGINFO | SA_ONSTACK};

@@ -380,6 +380,11 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *ramBacking = [NSTemporaryDirectory() stringByAppendingPathComponent:@"win11_guest_ram.bin"];
     setenv("HV_RAM_FILE", ramBacking.fileSystemRepresentation, 1);
 
+    /* Engine diagnostics go to a file in Documents (reachable via the Files app). */
+    NSString *stderrFile = [[self documentsPath] stringByAppendingPathComponent:@"winvm_stderr.txt"];
+    unlink(stderrFile.fileSystemRepresentation);
+    setenv("WINIOS_STDERR_FILE", stderrFile.fileSystemRepresentation, 1);
+
     uint64_t preallocBytes = 0;
     void *preallocRam = winios_jit_guest_ram(&preallocBytes);
     uint64_t ramMB = 3072;
@@ -537,7 +542,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: smcfix+pclog-v2\n"
+        @"build: smcfix+pclog+stderr-v3\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
