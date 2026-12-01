@@ -422,7 +422,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         .prealloc_ram = preallocRam,
         .no_net = 0,
         .enable_sound = 1,
-        .log = 0,
+        .log = 2,
         .stats_interval = 0,
     };
 
@@ -535,6 +535,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
+        @"build: smcfix-5e57fa4\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
