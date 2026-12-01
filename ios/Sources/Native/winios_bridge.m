@@ -511,9 +511,11 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     uint64_t usbDelivered = 0;
     uint64_t jitUsedBytes = 0, jitCapBytes = 0, jitFullFlushes = 0, wfiTicks = 0;
     double wfiIdlePct = _lastWfiIdlePct;
+    uint64_t cpuPcs[8] = {0};
     if (running) {
         hv_winvm_usb_stats(&kbdReady, &tabReady, &usbDelivered);
         hv_winvm_engine_stats(&jitUsedBytes, &jitCapBytes, &jitFullFlushes, &wfiTicks);
+        hv_winvm_cpu_pcs(cpuPcs);
         uint64_t nowMach = mach_absolute_time();
         if (_lastMachTicks > 0 && nowMach > _lastMachTicks && wfiTicks >= _lastWfiTicks && _configuredCPUs > 0) {
             double pct = 100.0 * (double)(wfiTicks - _lastWfiTicks) /
@@ -535,7 +537,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: smcfix-5e57fa4\n"
+        @"build: smcfix+pclog-v2\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -557,6 +559,10 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         @"oauth_safari: %d\n"
         @"hinge_status: %ld\n"
         @"hinge_angle_deg: %.1f\n"
+        @"cpu0_pc: %llx\n"
+        @"cpu1_pc: %llx\n"
+        @"cpu2_pc: %llx\n"
+        @"cpu3_pc: %llx\n"
         @"screen_pts: %.0fx%.0f @%.0fx\n",
         running ? @"true" : @"false",
         _vmStatus ?: @"",
@@ -579,6 +585,10 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         hv_share_url_handler_enabled(),
         (long)hingeStatus,
         hingeDeg,
+        (unsigned long long)cpuPcs[0],
+        (unsigned long long)cpuPcs[1],
+        (unsigned long long)cpuPcs[2],
+        (unsigned long long)cpuPcs[3],
         pt.width, pt.height, scale];
     [txt writeToFile:statusFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
