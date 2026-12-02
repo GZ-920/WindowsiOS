@@ -244,11 +244,13 @@ int hv_exception_insn(HvCpu *cpu, uint32_t insn, uint64_t pc) {
         hv_take_exception(cpu, HV_EXC_SYNC, HV_EC_BRK << 26 | 1u << 25 | imm16, 0, 0, pc);
         return 1;
     }
-    if (opc == 1 && ll == 3) { /* SMC: Windows 10/11 bootloaders probe an OEM SMCCC
-                                 * call unconditionally at boot (smc #0, x0=0xc3000001).
+    if (opc == 0 && ll == 3) { /* SMC (smc #imm: opc=0, ll=3; SVC=ll1, HVC=ll2, BRK=opc1/ll0).
+                                 * Windows 10/11 bootloaders probe an OEM SMCCC call
+                                 * unconditionally at boot (smc #0, x0=0xc3000001).
                                  * Injecting UNDEF breaks them — bootmgfw/winload's
                                  * exception vector slot +0x200 is an intentional
-                                 * hang (100% CPU, zero frames, boot menu frozen).
+                                 * hang (100% CPU, zero frames, boot menu frozen;
+                                 * observed cpu0_pc=0x407aca00 on device).
                                  * Follow the QEMU/KVM path: return NOT_SUPPORTED
                                  * and continue, like a call. */
         cpu->x[0] = (uint64_t)-1;
