@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct SessionView: View {
     @ObservedObject var vm: VMViewModel
+    @State private var showingSettings = false
+    @State private var showingFileImporter = false
     private let uiHaptic = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
@@ -12,7 +15,7 @@ struct SessionView: View {
             let laptopActive = vm.isLaptopLayoutActive(for: size)
 
             ZStack {
-                Color(red: 0.02, green: 0.025, blue: 0.04).ignoresSafeArea()
+                Color(red: 0.075, green: 0.085, blue: 0.09).ignoresSafeArea()
 
                 // Invisible UIKit host for iOS 27.1 UIHingeInteraction & system edge-gesture deferral
                 HingeSensorView { statusRaw, angleDeg in
@@ -56,6 +59,25 @@ struct SessionView: View {
                 SafariSheet(url: item.url)
                     .ignoresSafeArea()
                     .preferredColorScheme(.dark)
+            }
+            .sheet(isPresented: $showingSettings) {
+                WorkspaceSettingsView(vm: vm)
+                    .preferredColorScheme(.dark)
+            }
+            .fileImporter(isPresented: $showingFileImporter,
+                          allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls): vm.importFiles(urls)
+                case .failure(let error): vm.importedFilesMessage = error.localizedDescription
+                }
+            }
+            .alert("导入文件", isPresented: Binding(
+                get: { vm.importedFilesMessage != nil },
+                set: { if !$0 { vm.importedFilesMessage = nil } }
+            )) {
+                Button("确定") { vm.importedFilesMessage = nil }
+            } message: {
+                Text(vm.importedFilesMessage ?? "")
             }
         }
         .ignoresSafeArea()
@@ -134,6 +156,7 @@ struct SessionView: View {
                         trackpadMode: $vm.trackpadMode,
                         rightClickArmed: $vm.rightClickArmed,
                         keyboardVisible: .constant(false),
+                        nativeTouchEnabled: vm.nativeTouchEnabled,
                         onThreeFingerTap: {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                                 vm.postureMode = .fullScreen
@@ -266,30 +289,7 @@ struct SessionView: View {
     }
 
     private func studioObsidianBackdrop(size: CGSize) -> some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.024, green: 0.030, blue: 0.050),
-                    Color(red: 0.012, green: 0.015, blue: 0.026),
-                    Color(red: 0.030, green: 0.038, blue: 0.064),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            // Subtle sculpted metallic light ribbon behind the display
-            EllipticalGradient(
-                colors: [
-                    Color(red: 0.20, green: 0.28, blue: 0.46).opacity(0.22),
-                    Color(red: 0.08, green: 0.12, blue: 0.22).opacity(0.06),
-                    Color.clear,
-                ],
-                center: .init(x: 0.5, y: 0.44),
-                startRadiusFraction: 0.05,
-                endRadiusFraction: 0.62
-            )
-        }
-        .ignoresSafeArea()
+        Color(red: 0.075, green: 0.085, blue: 0.09).ignoresSafeArea()
     }
 
     private func framedStudioDisplay(maxWidth: CGFloat, maxHeight: CGFloat) -> some View {
@@ -300,44 +300,35 @@ struct SessionView: View {
         let fittedH = fittedW / fbAspect
 
         return ZStack {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Color.black)
-                .shadow(color: .black.opacity(0.75), radius: 26, x: 0, y: 12)
+                .shadow(color: .black.opacity(0.4), radius: 8, x: 0, y: 4)
 
             MetalDisplayView(
                 trackpadMode: $vm.trackpadMode,
                 rightClickArmed: $vm.rightClickArmed,
                 keyboardVisible: $vm.systemKeyboardVisible,
+                nativeTouchEnabled: vm.nativeTouchEnabled,
                 onThreeFingerTap: {
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
                         vm.controlBarVisible.toggle()
                     }
                 }
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             .padding(3.5)
         }
         .frame(width: fittedW + 7, height: fittedH + 7)
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.72, green: 0.82, blue: 1.0).opacity(0.32),
-                            Color(red: 0.44, green: 0.54, blue: 0.74).opacity(0.12),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.85
-                )
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8)
         )
     }
 
     private func surfaceStudioFooterStrip(viewportSize: CGSize) -> some View {
         VStack(spacing: 10) {
             HStack {
-                Text(DeviceProfile.isPad ? "DEVICE_NAME = IPAD" : "DEVICE_NAME = SURFACE_DUO_ULTRA")
+                Text(DeviceProfile.isPad ? "iPad · Windows 11" : "Surface Duo · Windows 11")
                     .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                     .tracking(1.1)
                     .foregroundStyle(Color(red: 0.72, green: 0.80, blue: 0.95).opacity(0.55))
@@ -348,7 +339,7 @@ struct SessionView: View {
                     Circle()
                         .fill(vm.isJITLive ? Color.white.opacity(0.75) : Color.orange)
                         .frame(width: 4.5, height: 4.5)
-                    Text("WIN11 ARM64 · 4.5 GB")
+                    Text(vm.requestedRAMMB == 0 ? "ARM64 · 自动内存" : "ARM64 · \(vm.requestedRAMMB) MB")
                         .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(Color.white.opacity(0.45))
                 }
@@ -357,13 +348,13 @@ struct SessionView: View {
             // Quick Studio Action Strip for Portrait Open Mode
             HStack(spacing: 8) {
                 if DeviceProfile.isPad {
-                    studioQuickTile(title: "Trackpad", icon: "rectangle.and.hand.point.up.left", active: vm.ipadTrackpadVisible) {
+                    studioQuickTile(title: "触控板", icon: "rectangle.and.hand.point.up.left", active: vm.ipadTrackpadVisible) {
                         withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
                             vm.ipadTrackpadVisible.toggle()
                         }
                     }
                 } else {
-                    studioQuickTile(title: "Laptop Deck", icon: "laptopcomputer", prominent: true) {
+                    studioQuickTile(title: "笔记本", icon: "laptopcomputer", prominent: true) {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                             vm.postureMode = .laptop
                             vm.systemKeyboardVisible = false
@@ -376,19 +367,19 @@ struct SessionView: View {
                     vm.launchGuestAntigravity()
                 }
 
-                studioQuickTile(title: "Paint", icon: "paintbrush.pointed") {
+                studioQuickTile(title: "画图", icon: "paintbrush.pointed") {
                     vm.launchGuestPaint()
                 }
 
-                studioQuickTile(title: "Edge Web", icon: "globe") {
+                studioQuickTile(title: "Edge", icon: "globe") {
                     vm.launchGuestEdgeBrowser()
                 }
 
-                studioQuickTile(title: "Explorer", icon: "folder") {
+                studioQuickTile(title: "文件", icon: "folder") {
                     WinIOSBridge.shared.sendKeyCombo(withModifiers: [NSNumber(value: 0xe3)], key: 0x08)
                 }
 
-                studioQuickTile(title: "Keyboard", icon: "keyboard", active: vm.systemKeyboardVisible) {
+                studioQuickTile(title: "键盘", icon: "keyboard", active: vm.systemKeyboardVisible) {
                     vm.systemKeyboardVisible.toggle()
                 }
             }
@@ -396,11 +387,11 @@ struct SessionView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(red: 0.055, green: 0.070, blue: 0.115).opacity(0.72))
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(red: 0.13, green: 0.16, blue: 0.17).opacity(0.84))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color(red: 0.68, green: 0.78, blue: 0.98).opacity(0.16), lineWidth: 0.65)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.65)
                 )
         )
     }
@@ -431,7 +422,7 @@ struct SessionView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(
                         active || prominent
                             ? Color(red: 0.88, green: 0.93, blue: 1.0)
@@ -439,7 +430,7 @@ struct SessionView: View {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.white.opacity(active || prominent ? 0.0 : 0.10), lineWidth: 0.5)
             )
         }
@@ -449,103 +440,77 @@ struct SessionView: View {
     // MARK: - Smoked-Obsidian Surface Studio Floating Command Pill
 
     private func surfaceStudioCommandPill(viewportSize: CGSize) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                // Authentic 4-pane Start button
-                Button {
-                    uiHaptic.impactOccurred(intensity: 0.65)
-                    WinIOSBridge.shared.sendWindowsKey()
-                } label: {
-                    HStack(spacing: 6) {
-                        WindowsLogoMark(size: 10.5, color: Color(red: 0.05, green: 0.07, blue: 0.11))
-                        Text("Start")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.05, green: 0.07, blue: 0.11))
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6.5)
-                    .background(Color(red: 0.90, green: 0.94, blue: 1.0), in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                if DeviceProfile.isPad {
-                    studioPillItem(icon: "rectangle.and.hand.point.up.left", label: "Pad", active: vm.ipadTrackpadVisible) {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
-                            vm.ipadTrackpadVisible.toggle()
+        HStack(spacing: 6) {
+            HStack(spacing: 5) {
+                WindowsLogoMark(size: 11, color: .white)
+                Text("Windows 11").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.leading, 10)
+            Rectangle().fill(.white.opacity(0.18)).frame(width: 1, height: 19)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(vm.toolbarActions.filter { vm.visibleActions.contains($0) }) { action in
+                        studioPillItem(icon: action.icon, label: action.title,
+                                       active: isActionActive(action)) {
+                            performAction(action, viewportSize: viewportSize)
                         }
-                    }
-                } else {
-                    studioPillItem(icon: "laptopcomputer", label: "Laptop") {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                            vm.postureMode = .laptop
-                            vm.systemKeyboardVisible = false
-                        }
-                        SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
-                    }
-                }
-
-                studioPillItem(icon: "sparkles", label: "Antigravity") {
-                    vm.launchGuestAntigravity()
-                }
-
-                studioPillItem(icon: "paintbrush.pointed", label: "Paint") {
-                    vm.launchGuestPaint()
-                }
-
-                studioPillItem(icon: "globe", label: "Edge") {
-                    vm.launchGuestEdgeBrowser()
-                }
-
-                studioPillItem(
-                    icon: vm.useSafariForOAuth ? "safari" : "network",
-                    label: vm.useSafariForOAuth ? "OAuth: Safari" : "OAuth: Edge",
-                    active: vm.useSafariForOAuth
-                ) {
-                    vm.toggleOAuthBrowserMode()
-                }
-
-                studioPillItem(icon: "keyboard", label: "Keys", active: vm.systemKeyboardVisible) {
-                    vm.systemKeyboardVisible.toggle()
-                }
-
-                studioPillItem(
-                    icon: vm.trackpadMode ? "rectangle.and.hand.point.up.left" : "hand.tap",
-                    label: vm.trackpadMode ? "Trackpad" : "Touch",
-                    active: vm.trackpadMode
-                ) {
-                    vm.trackpadMode.toggle()
-                }
-
-                studioPillItem(icon: "computermouse", label: "R-Click", active: vm.rightClickArmed) {
-                    vm.rightClickArmed.toggle()
-                }
-
-                studioPillItem(icon: "waveform.path.ecg", label: "Task Mgr") {
-                    WinIOSBridge.shared.sendKeyCombo(withModifiers: [NSNumber(value: 0xe0), NSNumber(value: 0xe1)], key: 0x29)
-                }
-
-                studioPillItem(icon: "power", label: "") {
-                    WinIOSBridge.shared.pressPowerButton()
-                }
-
-                studioPillItem(icon: "chevron.up", label: "") {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
-                        vm.controlBarVisible = false
                     }
                 }
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6.5)
-            .background(
-                Capsule()
-                    .fill(Color(red: 0.045, green: 0.058, blue: 0.096).opacity(0.88))
-            )
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(Color(red: 0.72, green: 0.82, blue: 1.0).opacity(0.22), lineWidth: 0.65)
-            )
-            .shadow(color: .black.opacity(0.55), radius: 14, x: 0, y: 6)
+            studioPillItem(icon: "slider.horizontal.3", label: "") { showingSettings = true }
+                .accessibilityLabel("设置与快捷方式")
+            studioPillItem(icon: "chevron.up", label: "") {
+                withAnimation(.easeInOut(duration: 0.2)) { vm.controlBarVisible = false }
+            }.accessibilityLabel("收起工具栏")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: DeviceProfile.isPad ? 1000 : .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(.white.opacity(0.18), lineWidth: 0.7))
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+    }
+
+    private func isActionActive(_ action: WorkspaceAction) -> Bool {
+        switch action {
+        case .keyboard: return vm.systemKeyboardVisible
+        case .trackpad: return DeviceProfile.isPad ? vm.ipadTrackpadVisible : vm.postureMode == .laptop
+        case .touch: return vm.trackpadMode
+        case .nativeTouch: return vm.nativeTouchEnabled
+        case .rightClick: return vm.rightClickArmed
+        case .oauth: return vm.useSafariForOAuth
+        default: return false
+        }
+    }
+
+    private func performAction(_ action: WorkspaceAction, viewportSize: CGSize) {
+        switch action {
+        case .start: WinIOSBridge.shared.sendWindowsKey()
+        case .explorer:
+            WinIOSBridge.shared.sendKeyCombo(withModifiers: [NSNumber(value: 0xe3)], key: 0x08)
+        case .keyboard: vm.systemKeyboardVisible.toggle()
+        case .trackpad:
+            if DeviceProfile.isPad { vm.ipadTrackpadVisible.toggle() }
+            else {
+                vm.postureMode = .laptop
+                SceneOrientationController.alignForLaptopPostureIfLandscape(size: viewportSize)
+            }
+        case .touch:
+            vm.nativeTouchEnabled = false
+            vm.trackpadMode.toggle()
+        case .nativeTouch: vm.nativeTouchEnabled.toggle()
+        case .rightClick: vm.rightClickArmed.toggle()
+        case .taskManager:
+            WinIOSBridge.shared.sendKeyCombo(withModifiers: [NSNumber(value: 0xe0), NSNumber(value: 0xe1)], key: 0x29)
+        case .edge: vm.launchGuestEdgeBrowser()
+        case .paint: vm.launchGuestPaint()
+        case .antigravity: vm.launchGuestAntigravity()
+        case .oauth: vm.toggleOAuthBrowserMode()
+        case .importFiles: showingFileImporter = true
+        case .memory: showingSettings = true
+        case .power: WinIOSBridge.shared.pressPowerButton()
         }
     }
 
@@ -559,30 +524,16 @@ struct SessionView: View {
             uiHaptic.impactOccurred(intensity: 0.6)
             action()
         } label: {
-            HStack(spacing: 4.5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .medium))
-                if !label.isEmpty {
-                    Text(label)
-                        .font(.system(size: 11.5, weight: .medium))
-                }
-            }
-            .foregroundStyle(
-                active
-                    ? Color(red: 0.05, green: 0.07, blue: 0.11)
-                    : Color(red: 0.92, green: 0.95, blue: 1.0)
-            )
-            .padding(.horizontal, label.isEmpty ? 9 : 10.5)
-            .padding(.vertical, 6.5)
-            .background(
-                Capsule().fill(
-                    active
-                        ? Color(red: 0.86, green: 0.92, blue: 1.0)
-                        : Color.white.opacity(0.07)
-                )
-            )
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(active ? Color.black : Color.white.opacity(0.88))
+                .frame(width: 34, height: 32)
+                .background(active ? Color(red: 0.48, green: 0.84, blue: 0.72) : Color.white.opacity(0.09),
+                            in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     // MARK: - 3. SURFACE_LAPTOP_ULTRA Boot / Portal Hero Overlay
@@ -591,13 +542,13 @@ struct SessionView: View {
         VStack(spacing: laptopActive ? 11 : 16) {
             HStack(spacing: 9) {
                 WindowsLogoMark(size: laptopActive ? 14 : 17, color: .white)
-                Text("SURFACE LAPTOP ULTRA")
+                Text(DeviceProfile.isPad ? "WINDOWS 11 · IPAD" : "SURFACE LAPTOP ULTRA")
                     .font(.system(size: laptopActive ? 13.5 : 15.5, weight: .semibold, design: .monospaced))
                     .tracking(2.0)
                     .foregroundStyle(.white)
             }
 
-            Text("DEVICE_NAME = IPHONE_DUO_ARM64")
+            Text(DeviceProfile.isPad ? "ARM64 虚拟机" : "DEVICE_NAME = IPHONE_DUO_ARM64")
                 .font(.system(size: 10, weight: .regular, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(Color(red: 0.72, green: 0.82, blue: 1.0).opacity(0.65))
@@ -618,7 +569,7 @@ struct SessionView: View {
                     Circle()
                         .fill(vm.isJITLive ? Color.white : Color.orange)
                         .frame(width: 5.5, height: 5.5)
-                    Text(vm.isJITLive ? "TXM JIT LIVE" : vm.jitStatusText.uppercased())
+                    Text(vm.isJITLive ? "JIT 已启用" : "等待 JIT")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.80))
                 }
@@ -626,18 +577,24 @@ struct SessionView: View {
                 Text("·")
                     .foregroundStyle(.white.opacity(0.35))
 
-                Text("\(vm.availableMemoryMB) MB HEADROOM")
+                Text("可用 \(vm.availableMemoryMB) MB")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.60))
             }
 
             if !vm.isUnpacking {
                 HStack(spacing: 10) {
+                    if DeviceProfile.isPad {
+                        Button("导入文件") { showingFileImporter = true }
+                            .buttonStyle(.bordered)
+                        Button("设置") { showingSettings = true }
+                            .buttonStyle(.bordered)
+                    }
                     if !vm.isJITLive {
                         Button {
                             vm.requestStikDebugJIT()
                         } label: {
-                            Text("ENABLE JIT")
+                            Text("启用 JIT")
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .tracking(1.0)
                                 .foregroundStyle(.white)
@@ -652,7 +609,7 @@ struct SessionView: View {
                     Button {
                         vm.startOrRetry()
                     } label: {
-                        Text(vm.isJITLive ? "BOOT WINDOWS 11" : "RETRY BOOT")
+                        Text(vm.isJITLive ? "启动 Windows" : "重新尝试")
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .tracking(1.1)
                             .foregroundStyle(Color(red: 0.04, green: 0.05, blue: 0.09))

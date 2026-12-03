@@ -170,7 +170,7 @@ struct FloatingTrackpadPanel: View {
         HStack(spacing: 8) {
             Image(systemName: "rectangle.and.hand.point.up.left")
                 .font(.system(size: 12, weight: .semibold))
-            Text("Trackpad")
+            Text("触控板")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
             Button {
@@ -234,11 +234,11 @@ struct FloatingTrackpadPanel: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            pillButton(title: "Drag", active: dragLock) { dragLock.toggle() }
-            pillButton(title: "Left") { PointerController.shared.clickAtCurrent(buttonMask: 1) }
-            pillButton(title: "Right") { PointerController.shared.clickAtCurrent(buttonMask: 2) }
+            pillButton(title: "拖动", active: dragLock) { dragLock.toggle() }
+            pillButton(title: "左键") { PointerController.shared.clickAtCurrent(buttonMask: 1) }
+            pillButton(title: "右键") { PointerController.shared.clickAtCurrent(buttonMask: 2) }
             Spacer()
-            Text("2-finger: scroll / right-click")
+            Text("双指滚动 / 右键")
                 .font(.system(size: 9))
                 .foregroundStyle(.secondary)
         }

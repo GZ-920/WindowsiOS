@@ -381,6 +381,11 @@ void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel
     hv_xhci_tablet(board.usb, ax, ay, buttons, wheel);
 }
 
+void hv_winvm_send_touch(double x_norm, double y_norm, uint32_t contact_id, int down) {
+    if (!board.usb) return;
+    hv_xhci_touch(board.usb, contact_id, down ? 1 : 0, x_norm, y_norm);
+}
+
 void hv_winvm_send_ctrl_alt_del(void) {
     if (!board.usb) return;
     /* Left Ctrl (0xe0), Left Alt (0xe2), Delete (0x4c) */

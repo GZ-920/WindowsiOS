@@ -8,12 +8,22 @@
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
    - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
+   - Port 3: USB HID Digitizer Touch Screen (native Windows touch, Contact Count
+     Maximum feature + input reports; multi-contact, 0..32767 X/Y)
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_PORTS 2
+#define HV_XHCI_PORTS 3
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
+
+/* Port 3 touch report (32 bytes, byte-aligned): [report id 1][contact count]
+ * then five Finger collections of (contact id, tip switch, x lo/hi, y lo/hi).
+ * A lifted contact stays in the report for one report with tip switch = 0
+ * (count still includes it) so Windows sees the release; it is dropped on
+ * the next event. */
+#define HV_XHCI_TOUCH_MAX_CONTACTS 5
+#define HV_XHCI_TOUCH_REPORT_LEN (2 + 6 * HV_XHCI_TOUCH_MAX_CONTACTS)
 
 typedef struct HvXhciRing {
     uint64_t dequeue; /* guest PA of the next TRB */
@@ -22,7 +32,7 @@ typedef struct HvXhciRing {
 
 typedef struct HvXhciSlot {
     int used;
-    int port;         /* 1 = keyboard, 2 = tablet */
+    int port;         /* 1 = keyboard, 2 = tablet, 3 = touch */
     int configured;
     uint8_t protocol; /* 0 = boot, 1 = report */
     uint8_t idle;
@@ -51,6 +61,7 @@ typedef struct HvXhci {
     HvXhciSlot slots[HV_XHCI_SLOTS + 1];
     int kbd_slot;
     int tab_slot;
+    int touch_slot;
 
     pthread_mutex_t mu;
     /* Port 1 keyboard reports (8 bytes each) */
@@ -61,6 +72,16 @@ typedef struct HvXhci {
     uint8_t tab_reports[HV_XHCI_REPORTS][6];
     uint32_t thead, ttail;
     uint8_t tab_state[6];
+    /* Port 3 touch reports (HV_XHCI_TOUCH_REPORT_LEN bytes each) */
+    uint8_t tch_reports[HV_XHCI_REPORTS][HV_XHCI_TOUCH_REPORT_LEN];
+    uint32_t tch_head, tch_tail;
+    uint8_t tch_state[HV_XHCI_TOUCH_REPORT_LEN];
+    uint8_t tch_ids[HV_XHCI_TOUCH_MAX_CONTACTS];
+    uint8_t tch_present[HV_XHCI_TOUCH_MAX_CONTACTS]; /* slot in report */
+    uint8_t tch_tip[HV_XHCI_TOUCH_MAX_CONTACTS];     /* tip switch */
+    uint8_t tch_lifted[HV_XHCI_TOUCH_MAX_CONTACTS];  /* got its release report */
+    int tch_x[HV_XHCI_TOUCH_MAX_CONTACTS];
+    int tch_y[HV_XHCI_TOUCH_MAX_CONTACTS];
 
     uint64_t delivered;
 } HvXhci;
@@ -72,7 +93,11 @@ void hv_xhci_key(HvXhci *x, uint8_t usage, int down);
 void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down);
 /* Any thread: USB HID Absolute Tablet event (x, y in 0..32767; buttons bit0=L, bit1=R, bit2=M; wheel -127..127). */
 void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t wheel);
-/* CPU thread: hand waiting keyboard & tablet reports to the guest. */
+/* Any thread: USB HID Digitizer Touch Screen contact event. x_norm/y_norm in
+ * [0.0, 1.0] mapped to 0..32767; contact_id 1..HV_XHCI_TOUCH_MAX_CONTACTS;
+ * down = contact touched (1) or lifted (0). Windows-native HID touch. */
+void hv_xhci_touch(HvXhci *x, uint32_t contact_id, int down, double x_norm, double y_norm);
+/* CPU thread: hand waiting keyboard, tablet & touch reports to the guest. */
 void hv_xhci_poll(HvXhci *x);
 
 #endif

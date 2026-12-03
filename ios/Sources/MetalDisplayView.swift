@@ -10,9 +10,23 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
     var trackpadMode: Bool = false
     var rightClickArmed: Bool = false
+    var nativeTouchEnabled: Bool = false {
+        didSet {
+            if !nativeTouchEnabled && oldValue && !nativeContacts.isEmpty {
+                for id in nativeContacts.values {
+                    WinIOSBridge.shared.sendTouchNormalizedX(0, y: 0, contactID: id, down: false)
+                }
+                nativeContacts.removeAll()
+                freeContactIDs = [1, 2, 3, 4, 5]
+            }
+        }
+    }
     var onRightClickConsumed: (() -> Void)?
     var onThreeFingerTap: (() -> Void)?
 
+    private var lastBoundDrawableSize: CGSize = .zero
+    private var nativeContacts: [ObjectIdentifier: UInt32] = [:]
+    private var freeContactIDs: [UInt32] = [1, 2, 3, 4, 5]
     private var activeDragButtons: UInt8 = 0
     /// Buttons held by a trackpad or mouse (indirect pointer touches), which go to Windows without gestures.
     private var pointerButtons: UInt8 = 0
@@ -90,6 +104,7 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
         ]
         for gr in [singleTap, twoFingerTap, threeFingerTap, dragPan, longPress] as [UIGestureRecognizer] {
             gr.allowedTouchTypes = fingers
+            gr.delegate = self
         }
     }
 
@@ -97,14 +112,33 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
         super.didMoveToWindow()
         updateDrawableScale()
         if window != nil {
-            WinIOSBridge.shared.bindMetalLayer(metalLayer)
+            bindVisibleLayer()
+            NotificationCenter.default.addObserver(self, selector: #selector(rebindVisibleLayer),
+                                                   name: UIApplication.didBecomeActiveNotification, object: nil)
+            DispatchQueue.main.async { [weak self] in self?.rebindVisibleLayer() }
             DispatchQueue.main.async { [weak self] in self?.keepKeyboardFocus() }
+        } else {
+            NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         updateDrawableScale()
+        bindVisibleLayer()
+    }
+
+    @objc private func rebindVisibleLayer() {
+        lastBoundDrawableSize = .zero
+        bindVisibleLayer()
+    }
+
+    private func bindVisibleLayer() {
+        guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        let size = metalLayer.drawableSize
+        guard size != lastBoundDrawableSize else { return }
+        lastBoundDrawableSize = size
+        WinIOSBridge.shared.bindMetalLayer(metalLayer)
     }
 
     private func updateDrawableScale() {
@@ -154,6 +188,16 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         keepKeyboardFocus()
+        if nativeTouchEnabled {
+            for touch in touches where touch.type == .direct || touch.type == .pencil {
+                let key = ObjectIdentifier(touch)
+                guard nativeContacts[key] == nil, !freeContactIDs.isEmpty else { continue }
+                let id = freeContactIDs.removeFirst()
+                nativeContacts[key] = id
+                let (x, y) = normalizedPoint(for: touch.location(in: self))
+                WinIOSBridge.shared.sendTouchNormalizedX(x, y: y, contactID: id, down: true)
+            }
+        }
         guard let t = touches.first(where: { $0.type == .indirectPointer }) else {
             return super.touchesBegan(touches, with: event)
         }
@@ -163,6 +207,13 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if nativeTouchEnabled {
+            for touch in touches where touch.type == .direct || touch.type == .pencil {
+                guard let id = nativeContacts[ObjectIdentifier(touch)] else { continue }
+                let (x, y) = normalizedPoint(for: touch.location(in: self))
+                WinIOSBridge.shared.sendTouchNormalizedX(x, y: y, contactID: id, down: true)
+            }
+        }
         guard let t = touches.first(where: { $0.type == .indirectPointer }) else {
             return super.touchesMoved(touches, with: event)
         }
@@ -171,6 +222,7 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        endNativeTouches(touches)
         guard let t = touches.first(where: { $0.type == .indirectPointer }) else {
             return super.touchesEnded(touches, with: event)
         }
@@ -180,12 +232,24 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        endNativeTouches(touches)
         guard touches.contains(where: { $0.type == .indirectPointer }) else {
             return super.touchesCancelled(touches, with: event)
         }
         pointerButtons = 0
         let pc = PointerController.shared
         pc.moveAbsolute(x: pc.cursorX, y: pc.cursorY, extraButtons: 0)
+    }
+
+    private func endNativeTouches(_ touches: Set<UITouch>) {
+        for touch in touches {
+            let key = ObjectIdentifier(touch)
+            guard let id = nativeContacts.removeValue(forKey: key) else { continue }
+            let (x, y) = normalizedPoint(for: touch.location(in: self))
+            WinIOSBridge.shared.sendTouchNormalizedX(x, y: y, contactID: id, down: false)
+            freeContactIDs.append(id)
+            freeContactIDs.sort()
+        }
     }
 
     @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
@@ -402,10 +466,18 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     }
 }
 
+extension MetalCanvasUIView: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldReceive touch: UITouch) -> Bool {
+        !nativeTouchEnabled || touch.type == .indirectPointer
+    }
+}
+
 struct MetalDisplayView: UIViewRepresentable {
     @Binding var trackpadMode: Bool
     @Binding var rightClickArmed: Bool
     @Binding var keyboardVisible: Bool
+    var nativeTouchEnabled: Bool = false
     var onThreeFingerTap: () -> Void
 
     func makeUIView(context: Context) -> MetalCanvasUIView {
@@ -418,8 +490,10 @@ struct MetalDisplayView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: MetalCanvasUIView, context: Context) {
+        uiView.setNeedsLayout()
         uiView.trackpadMode = trackpadMode
         uiView.rightClickArmed = rightClickArmed
+        uiView.nativeTouchEnabled = nativeTouchEnabled
         uiView.onThreeFingerTap = onThreeFingerTap
         // Keys only shows or hides the on-screen keyboard; keyboard focus stays on the screen.
         uiView.softKeyboardWanted = keyboardVisible

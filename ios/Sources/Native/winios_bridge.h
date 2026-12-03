@@ -22,6 +22,7 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, readonly) uint32_t framebufferHeight;
 @property (nonatomic, readonly) uint64_t presentedFrames;
 @property (nonatomic, readonly) uint64_t availableMemoryMB;
+@property (nonatomic) uint64_t requestedRAMMB; /* 0 = automatic; applied on next VM start */
 @property (nonatomic, readonly) BOOL usbKeyboardReady;
 @property (nonatomic, readonly) BOOL usbTabletReady;
 @property (nonatomic, readonly) uint64_t usbEventsDelivered;
@@ -43,6 +44,9 @@ typedef void (^WinIOSStateCallback)(void);
 - (void)updateHingeStatus:(NSInteger)status angleDegrees:(double)angleDegrees;
 
 - (void)sendTabletNormalizedX:(double)x y:(double)y buttons:(uint8_t)buttons wheel:(int8_t)wheel;
+/* Native Windows HID touch contact: x/y normalized [0,1], contactID 1..5,
+ * down = YES touch down / NO lifted. */
+- (void)sendTouchNormalizedX:(double)x y:(double)y contactID:(uint32_t)contactID down:(BOOL)down;
 - (void)sendKeyHid:(uint8_t)usage down:(BOOL)down;
 - (void)tapKeyHid:(uint8_t)usage;
 - (void)sendKeyComboWithModifiers:(NSArray<NSNumber *> *)modifiers key:(uint8_t)usage;
