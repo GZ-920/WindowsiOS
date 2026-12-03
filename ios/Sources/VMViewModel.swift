@@ -128,7 +128,10 @@ final class VMViewModel: ObservableObject {
     private static func savedToolbarActions() -> [WorkspaceAction] {
         let saved = (UserDefaults.standard.stringArray(forKey: "winios.toolbarOrder") ?? [])
             .compactMap(WorkspaceAction.init(rawValue:))
-        return saved + WorkspaceAction.allCases.filter { !saved.contains($0) }
+        let unique = saved.reduce(into: [WorkspaceAction]()) { actions, action in
+            if !actions.contains(action) { actions.append(action) }
+        }
+        return unique + WorkspaceAction.allCases.filter { !unique.contains($0) }
     }
 
     private static func savedVisibleActions() -> Set<WorkspaceAction> {
@@ -160,17 +163,18 @@ final class VMViewModel: ObservableObject {
             do { try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true) }
             catch { failure = error.localizedDescription }
             for (url, scoped) in files {
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard failure == nil else { continue }
                 do {
-                    let destination = shared.appendingPathComponent(url.lastPathComponent)
-                    if FileManager.default.fileExists(atPath: destination.path) {
-                        failure = "已存在同名文件：\(url.lastPathComponent)"
-                        continue
+                    if failure == nil {
+                        let destination = shared.appendingPathComponent(url.lastPathComponent)
+                        if FileManager.default.fileExists(atPath: destination.path) {
+                            failure = "已存在同名文件：\(url.lastPathComponent)"
+                        } else {
+                            try FileManager.default.copyItem(at: url, to: destination)
+                            imported += 1
+                        }
                     }
-                    try FileManager.default.copyItem(at: url, to: destination)
-                    imported += 1
                 } catch { failure = error.localizedDescription }
+                if scoped { url.stopAccessingSecurityScopedResource() }
             }
             let message = failure ?? "已导入 \(imported) 个文件到 Shared"
             await MainActor.run { self?.importedFilesMessage = message }

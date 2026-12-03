@@ -110,6 +110,7 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
         updateDrawableScale()
         if window != nil {
             bindVisibleLayer()
@@ -117,8 +118,6 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
                                                    name: UIApplication.didBecomeActiveNotification, object: nil)
             DispatchQueue.main.async { [weak self] in self?.rebindVisibleLayer() }
             DispatchQueue.main.async { [weak self] in self?.keepKeyboardFocus() }
-        } else {
-            NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
         }
     }
 
@@ -129,6 +128,7 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     }
 
     @objc private func rebindVisibleLayer() {
+        updateDrawableScale()
         lastBoundDrawableSize = .zero
         bindVisibleLayer()
     }
