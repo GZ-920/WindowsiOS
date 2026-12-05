@@ -557,7 +557,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: baseline-fix1\n"
+        @"build: baseline-fix2\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"

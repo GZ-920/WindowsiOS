@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Persisted command ordering is shared by the compact toolbar and its editor.
 enum WorkspaceAction: String, CaseIterable, Identifiable {
     case start, explorer, keyboard, trackpad, touch, nativeTouch, rightClick, taskManager
-    case edge, paint, antigravity, oauth, importFiles, memory, power
+    case edge, paint, antigravity, oauth, importFiles, memory, runBox, ctrlAltDel, power
 
     var id: String { rawValue }
     var title: String {
@@ -24,6 +24,8 @@ enum WorkspaceAction: String, CaseIterable, Identifiable {
         case .oauth: return "网页登录"
         case .importFiles: return "导入文件"
         case .memory: return "内存设置"
+        case .runBox: return "运行"
+        case .ctrlAltDel: return "Ctrl+Alt+Del"
         case .power: return "电源"
         }
     }
@@ -43,6 +45,8 @@ enum WorkspaceAction: String, CaseIterable, Identifiable {
         case .oauth: return "safari"
         case .importFiles: return "square.and.arrow.down"
         case .memory: return "memorychip"
+        case .runBox: return "terminal"
+        case .ctrlAltDel: return "lock.rotation"
         case .power: return "power"
         }
     }

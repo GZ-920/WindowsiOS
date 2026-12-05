@@ -515,6 +515,10 @@ struct SessionView: View {
         case .oauth: vm.toggleOAuthBrowserMode()
         case .importFiles: showingFileImporter = true
         case .memory: showingSettings = true
+        case .runBox:
+            // Win+R opens the Run dialog (R = HID usage 0x15).
+            WinIOSBridge.shared.sendKeyCombo(withModifiers: [NSNumber(value: 0xe3)], key: 0x15)
+        case .ctrlAltDel: WinIOSBridge.shared.sendCtrlAltDel()
         case .power: WinIOSBridge.shared.pressPowerButton()
         }
     }

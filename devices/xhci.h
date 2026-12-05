@@ -7,22 +7,23 @@
 
 /* xHCI 1.0 USB host controller (MSI-X + INTx) with:
    - Port 1: USB HID Boot Keyboard
-   - Port 2: USB HID Absolute Tablet (0..32767 X/Y, L/R/M buttons, scroll wheel)
-   - Port 3: USB HID Digitizer Touch Screen (native Windows touch, Contact Count
-     Maximum feature + input reports; multi-contact, 0..32767 X/Y)
+   - Port 2: composite HID device: absolute mouse (report ID 1) and a Windows
+     touch screen (report ID 2, 5 contacts; feature report ID 3 = max contacts).
+     Both live in one device so Windows enumerates it like the working pointer.
    Zero guest drivers required in EDK2 UEFI or Windows 11 ARM64. */
 #define HV_XHCI_SLOTS 8
-#define HV_XHCI_PORTS 3
+#define HV_XHCI_PORTS 2
 #define HV_XHCI_INTRS 4
 #define HV_XHCI_EPS 32 /* device context index 1..31 */
 #define HV_XHCI_REPORTS 256
 
-/* Port 3 touch report (32 bytes, byte-aligned): [report id 1][contact count]
+/* Port 2 touch report (32 bytes, byte-aligned): [report id 2][contact count]
  * then five Finger collections of (contact id, tip switch, x lo/hi, y lo/hi).
  * A lifted contact stays in the report for one report with tip switch = 0
  * (count still includes it) so Windows sees the release; it is dropped on
  * the next event. */
 #define HV_XHCI_TOUCH_MAX_CONTACTS 5
+#define HV_XHCI_TAB_REPORT_LEN 7   /* report ID + 6 mouse bytes */
 #define HV_XHCI_TOUCH_REPORT_LEN (2 + 6 * HV_XHCI_TOUCH_MAX_CONTACTS)
 
 typedef struct HvXhciRing {
@@ -68,11 +69,11 @@ typedef struct HvXhci {
     uint8_t reports[HV_XHCI_REPORTS][8];
     uint32_t rhead, rtail;
     uint8_t state[8];
-    /* Port 2 absolute tablet reports (6 bytes: buttons, x_lo, x_hi, y_lo, y_hi, wheel) */
-    uint8_t tab_reports[HV_XHCI_REPORTS][6];
+    /* Port 2 mouse reports (7 bytes: report ID, buttons, x_lo, x_hi, y_lo, y_hi, wheel) */
+    uint8_t tab_reports[HV_XHCI_REPORTS][HV_XHCI_TAB_REPORT_LEN];
     uint32_t thead, ttail;
-    uint8_t tab_state[6];
-    /* Port 3 touch reports (HV_XHCI_TOUCH_REPORT_LEN bytes each) */
+    uint8_t tab_state[HV_XHCI_TAB_REPORT_LEN];
+    /* Touch frames on the same composite device (HV_XHCI_TOUCH_REPORT_LEN bytes each) */
     uint8_t tch_reports[HV_XHCI_REPORTS][HV_XHCI_TOUCH_REPORT_LEN];
     uint32_t tch_head, tch_tail;
     uint8_t tch_state[HV_XHCI_TOUCH_REPORT_LEN];

@@ -377,7 +377,25 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
         }
     }
     private let noSoftKeyboard = UIView(frame: .zero)
+    private lazy var keyAccessory = WindowsKeyAccessoryBar(owner: self)
+    var onKeyboardDismissed: (() -> Void)?
+
     override var inputView: UIView? { softKeyboardWanted ? nil : noSoftKeyboard }
+    override var inputAccessoryView: UIView? { softKeyboardWanted ? keyAccessory : nil }
+
+    /// Send one key, optionally with sticky modifiers held down around it.
+    func sendAccessoryKey(_ usage: UInt8, modifiers: [UInt8]) {
+        for modifier in modifiers { WinIOSBridge.shared.sendKeyHid(modifier, down: true) }
+        WinIOSBridge.shared.tapKeyHid(usage)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            for modifier in modifiers.reversed() { WinIOSBridge.shared.sendKeyHid(modifier, down: false) }
+        }
+    }
+
+    func dismissSoftKeyboard() {
+        softKeyboardWanted = false
+        onKeyboardDismissed?()
+    }
     func keepKeyboardFocus() {
         guard window != nil, !isFirstResponder,
               window?.rootViewController?.presentedViewController == nil else { return }
@@ -483,6 +501,9 @@ struct MetalDisplayView: UIViewRepresentable {
     func makeUIView(context: Context) -> MetalCanvasUIView {
         let view = MetalCanvasUIView(frame: .zero)
         view.onThreeFingerTap = onThreeFingerTap
+        view.onKeyboardDismissed = {
+            DispatchQueue.main.async { self.keyboardVisible = false }
+        }
         view.onRightClickConsumed = {
             DispatchQueue.main.async { self.rightClickArmed = false }
         }
