@@ -247,6 +247,14 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
             rtype = RESP_ERR_INVALID_PARAMETER;
             break;
         }
+        /* Only the 32-bit formats are presentable: the framebuffer is BGRA.
+           Anything else is refused so the driver picks a mode we can show
+           instead of painting garbage. */
+        if (a[1] < 1 || a[1] > 5) {
+            LOG("refused resource format %u (%ux%u)\n", a[1], a[2], a[3]);
+            rtype = RESP_ERR_INVALID_PARAMETER;
+            break;
+        }
         HvVgpuRes *r = NULL;
         for (int i = 0; i < HV_VGPU_MAX_RES; i++)
             if (!g->res[i].id) { r = &g->res[i]; break; }
