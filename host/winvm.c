@@ -386,6 +386,13 @@ void hv_winvm_send_touch(double x_norm, double y_norm, uint32_t contact_id, int 
     hv_xhci_touch(board.usb, contact_id, down ? 1 : 0, x_norm, y_norm);
 }
 
+int hv_winvm_gpu_health(unsigned *resets, int *driver_ok) {
+    if (!board.gpu) return -1;
+    if (resets) *resets = board.gpu->resets;
+    if (driver_ok) *driver_ok = (board.gpu->vio.status & 4) != 0;
+    return 0;
+}
+
 int hv_winvm_gpu_describe(char *buf, unsigned len) {
     if (!board.gpu) {
         if (buf && len) snprintf(buf, len, "off");

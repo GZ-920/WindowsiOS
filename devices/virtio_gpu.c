@@ -492,6 +492,7 @@ HvVirtioGpu *hv_virtio_gpu_create(HvMachine *m, HvPcie *bus, HvFbDisplay *fb,
     v->pci.config[0x2e] = 0x00; /* SUBSYS_11001AF4, the ID viogpudo.inf matches */
     v->pci.config[0x2f] = 0x11;
     v->dev = g;
+    v->trace_cfg = 1;
     v->notify = notify;
     v->config_write = config_write;
     v->on_reset = on_reset;
@@ -544,6 +545,15 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
             uint32_t k = (g->hist_n - cnt + i) % 4;
             n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
                           g->last_type[k], g->last_res[k]);
+        }
+    }
+    if ((unsigned)n < len) {
+        n += snprintf(buf + n, len - (unsigned)n, " cfg=");
+        uint32_t c = g->vio.cfg_n < 8 ? g->vio.cfg_n : 8;
+        for (uint32_t i = 0; i < c && (unsigned)n < len; i++) {
+            uint32_t k = (g->vio.cfg_n - c + i) % 8;
+            n += snprintf(buf + n, len - (unsigned)n, "%s%x=%x", i ? "," : "",
+                          g->vio.cfg_off[k], g->vio.cfg_val[k]);
         }
     }
     if ((unsigned)n < len) {

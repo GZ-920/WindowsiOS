@@ -55,6 +55,8 @@ void hv_winvm_usb_stats(int *kbd_ready, int *tab_ready, uint64_t *delivered);
 void hv_winvm_touch_stats(uint64_t *queued, uint64_t *delivered, uint64_t *ctl);
 /* One-line virtio-gpu state for boot_status.txt; returns -1 when absent. */
 int hv_winvm_gpu_describe(char *buf, unsigned len);
+/* -1 when no GPU device; otherwise resets count and DRIVER_OK state. */
+int hv_winvm_gpu_health(unsigned *resets, int *driver_ok);
 void hv_winvm_engine_stats(uint64_t *jit_used_bytes, uint64_t *jit_cap_bytes,
                            uint64_t *jit_full_flushes, uint64_t *wfi_ticks);
 int hv_winvm_share_up(void);

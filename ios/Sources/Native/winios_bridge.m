@@ -218,9 +218,17 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(150 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!self->_vmRunning) return;
         uint64_t frames = hv_winvm_display_frames();
-        if (frames == 0) {
+        unsigned resets = 0;
+        int driverOK = 0;
+        BOOL haveGPU = hv_winvm_gpu_health(&resets, &driverOK) == 0;
+        /* A boot loop still presents frames (the bugcheck screen), so frames
+           alone cannot tell a working GPU from a crashing one: the device also
+           has to reach DRIVER_OK without being reset repeatedly. */
+        BOOL broken = (frames == 0) || (haveGPU && resets >= 3 && !driverOK);
+        if (broken) {
             [self setGpu2DFailedBefore:YES];
-            self->_vmStatus = @"virtio-gpu 2D 未产生画面，已自动关闭（下次启动生效）。";
+            self.gpu2DEnabled = NO;
+            self->_vmStatus = @"virtio-gpu 2D 启动失败（反复复位且驱动未就绪），已自动关闭。";
             [self notifyChanged];
             dispatch_async(self->_diagQueue, ^{ [self writeDiagnosticsSnapshot]; });
         } else {
@@ -641,7 +649,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-racestop-v7\n"
+        @"build: gpu2d-bootfix-v8\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
