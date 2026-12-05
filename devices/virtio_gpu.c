@@ -260,6 +260,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
             if (!g->res[i].id) { r = &g->res[i]; break; }
         uint8_t *px = r ? calloc((size_t)a[2] * a[3], 4) : NULL;
         if (!px) { rtype = RESP_ERR_OUT_OF_MEMORY; break; }
+        g->c_create++;
         *r = (HvVgpuRes){.id = a[0], .format = a[1], .width = a[2], .height = a[3],
                          .stride = a[2] * 4, .pixels = px};
         LOG("create res %u fmt %u %ux%u\n", a[0], a[1], a[2], a[3]);
@@ -269,6 +270,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         uint32_t id;
         memcpy(&id, b, 4);
         HvVgpuRes *r = find_res(g, id);
+        g->c_unref++;
         if (!r) rtype = RESP_ERR_INVALID_RESOURCE_ID;
         else destroy_res(g, r);
         break;
@@ -298,6 +300,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         free(r->backing);
         r->backing = bk;
         r->nbacking = a[1];
+        g->c_attach++;
         LOG("attach res %u: %u entries\n", a[0], a[1]);
         break;
     }
@@ -308,6 +311,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         if (!r) { rtype = RESP_ERR_INVALID_RESOURCE_ID; break; }
         free(r->backing);
         r->backing = NULL;
+        g->c_detach++;
         r->nbacking = 0;
         break;
     }
@@ -319,6 +323,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         if (a[0] != 0) { rtype = RESP_ERR_INVALID_SCANOUT_ID; break; }
         if (a[1] && !find_res(g, a[1])) { rtype = RESP_ERR_INVALID_RESOURCE_ID; break; }
         g->scanout_res = a[1];
+        g->c_scanout++;
         g->shown = 0; /* keep ramfb visible until the driver flushes a frame */
         LOG("scanout -> res %u\n", a[1]);
         break;
@@ -352,7 +357,7 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         if (!find_res(g, id)) { rtype = RESP_ERR_INVALID_RESOURCE_ID; break; }
         if (id == g->scanout_res) {
             g->flushes++;
-            if (!g->shown) { g->shown = 1; show_scanout(g); }
+            if (!g->shown && !getenv("WINIOS_GPU_NO_SCANOUT")) { g->shown = 1; show_scanout(g); }
             else hv_fb_display_override_flushed(g->fb);
         }
         break;
@@ -459,13 +464,16 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
     pthread_mutex_lock(&g->mu);
     HvVgpuRes *r = find_res(g, g->scanout_res);
     int n = snprintf(buf, len,
-                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d feat=%llx/%llx status=%u",
+                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d feat=%llx/%llx status=%u cnt=%llu/%llu/%llu/%llu/%llu",
                      g->resets, (g->vio.status & 4) != 0, r ? r->width : 0, r ? r->height : 0,
                      g->pref_w, g->pref_h, (unsigned long long)g->cmds,
                      (unsigned long long)g->flushes, hv_pci_msix_enabled(&g->vio.pci),
                      (unsigned long long)g->vio.features,
                      (unsigned long long)g->vio.driver_features,
-                     (unsigned)g->vio.status);
+                     (unsigned)g->vio.status,
+                     (unsigned long long)g->c_create, (unsigned long long)g->c_unref,
+                     (unsigned long long)g->c_attach, (unsigned long long)g->c_detach,
+                     (unsigned long long)g->c_scanout);
     /* command trace: oldest first, as type:response pairs */
     uint32_t shown = g->hist_n < 10 ? g->hist_n : 10;
     if ((unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, " hist=");

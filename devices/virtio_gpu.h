@@ -40,6 +40,7 @@ typedef struct HvVirtioGpu {
     uint32_t resets;
     uint32_t info_w, info_h;
     uint64_t cmds, info_reqs, edid_reqs, flushes;
+    uint64_t c_create, c_unref, c_attach, c_detach, c_scanout;
     /* Last few control-queue commands and the response we gave, so a driver that
        fails to start can be traced from boot_status.txt alone. */
     uint32_t hist_type[10], hist_resp[10];
