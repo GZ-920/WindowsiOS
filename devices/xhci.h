@@ -81,6 +81,7 @@ typedef struct HvXhci {
     uint8_t tch_ids[HV_XHCI_TOUCH_MAX_CONTACTS];
     uint8_t tch_present[HV_XHCI_TOUCH_MAX_CONTACTS]; /* contact is in next report */
     uint8_t tch_tip[HV_XHCI_TOUCH_MAX_CONTACTS];     /* tip switch */
+    uint8_t tch_lifted[HV_XHCI_TOUCH_MAX_CONTACTS];  /* release was queued */
     int tch_x[HV_XHCI_TOUCH_MAX_CONTACTS];
     int tch_y[HV_XHCI_TOUCH_MAX_CONTACTS];
 
