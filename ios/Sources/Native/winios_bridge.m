@@ -185,8 +185,10 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 }
 
 - (BOOL)gpuMSIXEnabled {
+    /* Off by default: viogpudo drives the display over the legacy line but
+       crashed during setup whenever the MSI-X capability was present. */
     NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:@"winios.gpu2d.msix"];
-    return n ? n.boolValue : YES;
+    return n ? n.boolValue : NO;
 }
 
 - (void)setGpuMSIXEnabled:(BOOL)enabled {
@@ -639,7 +641,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-cursfix-v6\n"
+        @"build: gpu2d-racestop-v7\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"

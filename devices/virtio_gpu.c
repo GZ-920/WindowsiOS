@@ -386,14 +386,18 @@ out:;
 
 static void notify(HvVirtio *v, int q) {
     HvVirtioGpu *g = v->dev;
-    static HvVirtqElem e;
-    static uint8_t resp[HDR + 8 + 1024];
+    if (!g) return;
+    /* Four vCPUs may ring the control and cursor queues at the same time. The
+       descriptor state, the response buffer and the used-ring bookkeeping are
+       all per-device, so the whole pass runs under the device lock and keeps its
+       working buffers on the stack: sharing them corrupts the used ring and the
+       guest faults later at raised IRQL inside ntoskrnl. */
+    HvVirtqElem e;
+    uint8_t resp[HDR + 8 + 1024];
+    int any = 0;
+
+    pthread_mutex_lock(&g->mu);
     if (q == CURSORQ) {
-        /* Every virtio-gpu command gets a response header, cursor commands
-           included. Completing one with zero bytes written leaves the driver
-           reading uninitialised guest memory for type/fence_id, which makes it
-           retire the wrong request and fault later inside a DPC. */
-        int any = 0;
         while (hv_virtq_pop(v, q, &e) > 0) {
             uint8_t req[HDR + 32];
             memset(req, 0, sizeof req);
@@ -409,18 +413,16 @@ static void notify(HvVirtio *v, int q) {
             hv_virtq_push(v, q, &e, n);
             any = 1;
         }
-        if (any) hv_virtio_interrupt_q(v, q);
-        return;
-    }
-    int any = 0;
-    pthread_mutex_lock(&g->mu);
-    while (hv_virtq_pop(v, q, &e) > 0) {
-        uint32_t n = handle2d(g, &e, resp, sizeof resp);
-        n = hv_virtq_write(v, &e, 0, resp, n);
-        hv_virtq_push(v, q, &e, n);
-        any = 1;
+    } else {
+        while (hv_virtq_pop(v, q, &e) > 0) {
+            uint32_t n = handle2d(g, &e, resp, sizeof resp);
+            n = hv_virtq_write(v, &e, 0, resp, n);
+            hv_virtq_push(v, q, &e, n);
+            any = 1;
+        }
     }
     pthread_mutex_unlock(&g->mu);
+
     if (any) hv_virtio_interrupt_q(v, q);
 }
 
