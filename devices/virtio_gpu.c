@@ -438,8 +438,10 @@ HvVirtioGpu *hv_virtio_gpu_create(HvMachine *m, HvPcie *bus, HvFbDisplay *fb,
     v->on_reset = on_reset;
     /* viogpudo.inf sets MessageNumberLimit = 4 and refuses to start when fewer
        vectors are available (Code 43, no command ever sent). config vector plus
-       one per queue covers that. */
-    hv_virtio_enable_msix(v, 4);
+       one per queue covers that. WINIOS_GPU_MSIX=0 keeps the device on legacy
+       line interrupts, which separates interrupt problems from data problems. */
+    const char *msix = getenv("WINIOS_GPU_MSIX");
+    if (!msix || strcmp(msix, "0") != 0) hv_virtio_enable_msix(v, 4);
     g->fb = fb;
     pthread_mutex_init(&g->mu, NULL);
     g->pref_w = (pref_w >= 640 && pref_w <= MAX_DIM) ? pref_w : 1024;

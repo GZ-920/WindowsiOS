@@ -175,9 +175,14 @@ void hv_virtio_interrupt(HvVirtio *v) {
 void hv_virtio_interrupt_q(HvVirtio *v, int q) {
     if (v->use_msix && hv_pci_msix_enabled(&v->pci)) {
         uint16_t vec = (q >= 0 && q < HV_VIRTQ_MAX) ? v->q_msix_vec[q] : 0;
-        if (vec == 0xffff) vec = 1;
-        hv_pci_msix_notify(&v->pci, vec);
-        return;
+        /* 0xffff means the driver assigned no vector to this queue: MSI-X must
+           not be used for it. Firing a made-up vector delivers an interrupt the
+           driver never expected and faults inside its ISR (IRQL_NOT_LESS_OR_EQUAL),
+           so fall back to the legacy line instead. */
+        if (vec != 0xffff && vec < v->pci.msix_nvec) {
+            hv_pci_msix_notify(&v->pci, vec);
+            return;
+        }
     }
     hv_virtio_interrupt(v);
 }
