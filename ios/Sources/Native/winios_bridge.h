@@ -22,6 +22,7 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, readonly) uint32_t framebufferHeight;
 @property (nonatomic, readonly) uint64_t presentedFrames;
 @property (nonatomic, readonly) uint64_t availableMemoryMB;
+@property (nonatomic) BOOL gpu2DEnabled; /* experimental virtio-gpu 2D; auto-disabled after a failed boot */
 @property (nonatomic) uint64_t requestedRAMMB; /* 0 = automatic; applied on next VM start */
 @property (nonatomic, readonly) BOOL usbKeyboardReady;
 @property (nonatomic, readonly) BOOL usbTabletReady;

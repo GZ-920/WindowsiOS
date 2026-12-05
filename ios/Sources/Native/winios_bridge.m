@@ -174,6 +174,39 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     [self notifyChanged];
 }
 
+- (BOOL)gpu2DEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"winios.gpu2d"];
+}
+
+- (void)setGpu2DEnabled:(BOOL)enabled {
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"winios.gpu2d"];
+}
+
+- (BOOL)gpu2DFailedBefore {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"winios.gpu2d.failed"];
+}
+
+- (void)setGpu2DFailedBefore:(BOOL)failed {
+    [[NSUserDefaults standardUserDefaults] setBool:failed forKey:@"winios.gpu2d.failed"];
+}
+
+/* A GPU that never produces a frame would leave the user with a black screen and
+   no way back: drop it for the next start and say so. */
+- (void)armGpuWatchdog {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(150 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!self->_vmRunning) return;
+        uint64_t frames = hv_winvm_display_frames();
+        if (frames == 0) {
+            [self setGpu2DFailedBefore:YES];
+            self->_vmStatus = @"virtio-gpu 2D 未产生画面，已自动关闭（下次启动生效）。";
+            [self notifyChanged];
+            dispatch_async(self->_diagQueue, ^{ [self writeDiagnosticsSnapshot]; });
+        } else {
+            [self setGpu2DFailedBefore:NO];
+        }
+    });
+}
+
 - (BOOL)tryAcquireJIT:(BOOL)detachAfter {
     BOOL ok = winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, detachAfter);
     dispatch_async(_diagQueue, ^{
@@ -427,6 +460,10 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     _configuredRamMB = ramMB;
     _configuredCPUs = 4;
 
+    BOOL wantGPU = self.gpu2DEnabled && !self.gpu2DFailedBefore;
+    if (wantGPU) setenv("WINIOS_GPU", "1", 1);
+    else unsetenv("WINIOS_GPU");
+
     HvWinVmConfig cfg = {
         .code_fd = codePath.fileSystemRepresentation,
         .vars_fd = varsPath.fileSystemRepresentation,
@@ -460,6 +497,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     }
 
     _vmRunning = YES;
+    if (wantGPU) [self armGpuWatchdog];
     _bootStartTime = CFAbsoluteTimeGetCurrent();
     _diagTickCount = 0;
     _lastMachTicks = mach_absolute_time();
@@ -559,7 +597,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: baseline-gpu2d-v1\n"
+        @"build: gpu2d-toggle-v3\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"

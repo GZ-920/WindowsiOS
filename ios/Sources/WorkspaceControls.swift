@@ -69,6 +69,11 @@ struct WorkspaceSettingsView: View {
                     Text("下次启动时生效。可分配内存不足时会自动降低，以避免系统终止应用。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("图形加速（实验）") {
+                    Toggle("virtio-gpu 2D", isOn: $vm.gpu2DEnabled)
+                    Text("重启虚拟机后生效。宿主要先创建虚拟显卡，Windows 里再用 virtio-win 的 viogpudo 驱动绑定；驱动缺失时仍用原来的 ramfb 显示。若开机后 150 秒没有画面，会自动关闭并在下次启动恢复。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("触摸输入") {
                     Toggle("原生触摸屏", isOn: $vm.nativeTouchEnabled)
                     Text("直接触摸由 Windows HID 触摸屏接收；蓝牙鼠标和触控板仍使用指针。原生触摸需 Windows 完成 USB 设备枚举。")

@@ -92,6 +92,9 @@ final class VMViewModel: ObservableObject {
     /// Height covered by the on-screen keyboard, so the Windows desktop can be
     /// moved above it instead of hiding behind it.
     @Published var keyboardBottomInset: CGFloat = 0
+    @Published var gpu2DEnabled: Bool = WinIOSBridge.shared.gpu2DEnabled {
+        didSet { WinIOSBridge.shared.gpu2DEnabled = gpu2DEnabled }
+    }
     @Published var nativeTouchEnabled: Bool = {
         let d = UserDefaults.standard
         if d.object(forKey: "winios.nativeTouch") == nil { return true } /* touch works out of the box */
