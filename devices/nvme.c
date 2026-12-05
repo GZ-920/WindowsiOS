@@ -7,23 +7,6 @@
 #define NVME_BAR_SIZE 0x4000
 #define NVME_MAX_XFER (2u << 20) /* 2 MB MDTS */
 
-typedef struct NvmeCmd {
-    uint8_t  opc;
-    uint8_t  fuse_psdt;
-    uint16_t cid;
-    uint32_t nsid;
-    uint64_t rsvd2;
-    uint64_t mptr;
-    uint64_t prp1;
-    uint64_t prp2;
-    uint32_t cdw10;
-    uint32_t cdw11;
-    uint32_t cdw12;
-    uint32_t cdw13;
-    uint32_t cdw14;
-    uint32_t cdw15;
-} NvmeCmd;
-
 typedef struct NvmeCqe {
     uint32_t dw0;
     uint32_t rsvd;

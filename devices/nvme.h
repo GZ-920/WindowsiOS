@@ -9,6 +9,23 @@
 
 #define HV_NVME_MAX_QUEUES 17 /* 0: Admin, 1..16: I/O */
 
+typedef struct NvmeCmd {
+    uint8_t  opc;
+    uint8_t  fuse_psdt;
+    uint16_t cid;
+    uint32_t nsid;
+    uint64_t rsvd2;
+    uint64_t mptr;
+    uint64_t prp1;
+    uint64_t prp2;
+    uint32_t cdw10;
+    uint32_t cdw11;
+    uint32_t cdw12;
+    uint32_t cdw13;
+    uint32_t cdw14;
+    uint32_t cdw15;
+} NvmeCmd;
+
 typedef struct HvNvmeSq {
     uint64_t pa;
     uint16_t size;  /* number of 64-byte entries */
