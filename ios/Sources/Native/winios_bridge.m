@@ -596,8 +596,12 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     double hingeDeg = _hingeAngleDegrees;
     os_unfair_lock_unlock(&_metricsLock);
 
+    char gpuBuf[192] = "off";
+    if (running) hv_winvm_gpu_describe(gpuBuf, sizeof gpuBuf);
+    NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
+
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-toggle-v3\n"
+        @"build: gpu2d-capfix-v4\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -618,6 +622,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         @"touch_queued: %llu\n"
         @"touch_delivered: %llu\n"
         @"touch_ctl_requests: %llu\n"
+        @"gpu: %@\n"
         @"share_up: %d\n"
         @"oauth_safari: %d\n"
         @"hinge_status: %ld\n"
@@ -647,6 +652,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         touchQueued,
         touchDelivered,
         touchCtl,
+        gpuLine,
         running ? hv_winvm_share_up() : 0,
         hv_share_url_handler_enabled(),
         (long)hingeStatus,

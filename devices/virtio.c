@@ -189,7 +189,9 @@ void hv_virtio_enable_msix(HvVirtio *v, uint16_t nvec) {
     for (int i = 0; i < HV_VIRTQ_MAX; i++) v->q_msix_vec[i] = (uint16_t)(1 + (i % (nvec - 1)));
     /* Table and PBA live in the same 16 KB BAR as the virtio registers, past
        the notify area; a non-existent BAR 0 would hang the guest at boot. */
-    hv_pci_add_msix(&v->pci, 0x40, BAR, 0x4000, 0x5000, nvec);
+    /* 0x80: right after the virtio capabilities at 0x40..0x70. Placing it at
+       0x40 would overwrite the common-config capability and corrupt the chain. */
+    hv_pci_add_msix(&v->pci, 0x80, BAR, 0x4000, 0x5000, nvec);
 }
 
 int hv_virtq_pop(HvVirtio *v, int qi, HvVirtqElem *e) {

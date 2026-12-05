@@ -386,6 +386,15 @@ void hv_winvm_send_touch(double x_norm, double y_norm, uint32_t contact_id, int 
     hv_xhci_touch(board.usb, contact_id, down ? 1 : 0, x_norm, y_norm);
 }
 
+int hv_winvm_gpu_describe(char *buf, unsigned len) {
+    if (!board.gpu) {
+        if (buf && len) snprintf(buf, len, "off");
+        return -1;
+    }
+    hv_virtio_gpu_describe(board.gpu, buf, len);
+    return 0;
+}
+
 void hv_winvm_touch_stats(uint64_t *queued, uint64_t *delivered, uint64_t *ctl) {
     hv_xhci_touch_stats(board.usb, queued, delivered, ctl);
 }
