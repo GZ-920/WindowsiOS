@@ -86,9 +86,7 @@ typedef struct HvNvme {
         int used;
         HvNvmeSq *sq;
         uint16_t sqid;
-        struct NvmeCmd { uint8_t opc, fuse_psdt; uint16_t cid; uint32_t nsid;
-                         uint64_t rsvd2, mptr, prp1, prp2; uint32_t cdw10,
-                         cdw11, cdw12, cdw13, cdw14, cdw15; } cmd;
+        NvmeCmd cmd;
     } pending[64];
     uint32_t pending_head, pending_tail, pending_count;
 } HvNvme;
