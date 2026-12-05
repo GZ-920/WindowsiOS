@@ -386,6 +386,10 @@ void hv_winvm_send_touch(double x_norm, double y_norm, uint32_t contact_id, int 
     hv_xhci_touch(board.usb, contact_id, down ? 1 : 0, x_norm, y_norm);
 }
 
+void hv_winvm_touch_stats(uint64_t *queued, uint64_t *delivered, uint64_t *ctl) {
+    hv_xhci_touch_stats(board.usb, queued, delivered, ctl);
+}
+
 void hv_winvm_send_ctrl_alt_del(void) {
     if (!board.usb) return;
     /* Left Ctrl (0xe0), Left Alt (0xe2), Delete (0x4c) */

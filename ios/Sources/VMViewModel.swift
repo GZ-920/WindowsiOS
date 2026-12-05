@@ -92,7 +92,11 @@ final class VMViewModel: ObservableObject {
     /// Height covered by the on-screen keyboard, so the Windows desktop can be
     /// moved above it instead of hiding behind it.
     @Published var keyboardBottomInset: CGFloat = 0
-    @Published var nativeTouchEnabled: Bool = UserDefaults.standard.bool(forKey: "winios.nativeTouch") {
+    @Published var nativeTouchEnabled: Bool = {
+        let d = UserDefaults.standard
+        if d.object(forKey: "winios.nativeTouch") == nil { return true } /* touch works out of the box */
+        return d.bool(forKey: "winios.nativeTouch")
+    }() {
         didSet { UserDefaults.standard.set(nativeTouchEnabled, forKey: "winios.nativeTouch") }
     }
     @Published var requestedRAMMB: Int = 0 {
@@ -201,7 +205,9 @@ final class VMViewModel: ObservableObject {
                     failure = "\(url.lastPathComponent)：\(error.localizedDescription)"
                 }
             }
-            let message = failure ?? "已导入 \(imported) 个文件到 Shared"
+            let names = files.prefix(4).map { $0.lastPathComponent }.joined(separator: "、")
+            let more = files.count > 4 ? " 等 \(files.count) 个" : ""
+            let message = failure ?? "已导入 \(imported) 个文件：\(names)\(more)"
             await MainActor.run { self?.importedFilesMessage = message }
         }
     }

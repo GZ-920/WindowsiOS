@@ -85,6 +85,9 @@ typedef struct HvXhci {
     int tch_y[HV_XHCI_TOUCH_MAX_CONTACTS];
 
     uint64_t delivered;
+    uint64_t tch_queued;   /* touch frames handed to the guest queue */
+    uint64_t tch_delivered;/* touch frames actually transferred */
+    uint64_t ctl_requests; /* EP0 requests served on the composite port */
 } HvXhci;
 
 HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus);
@@ -100,5 +103,7 @@ void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t whe
 void hv_xhci_touch(HvXhci *x, uint32_t contact_id, int down, double x_norm, double y_norm);
 /* CPU thread: hand waiting keyboard, tablet & touch reports to the guest. */
 void hv_xhci_poll(HvXhci *x);
+/* Diagnostics: touch frames queued/delivered and EP0 request count. */
+void hv_xhci_touch_stats(HvXhci *x, uint64_t *queued, uint64_t *delivered, uint64_t *ctl);
 
 #endif

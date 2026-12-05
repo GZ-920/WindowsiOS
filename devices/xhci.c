@@ -273,6 +273,7 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     int is_tab = sl->port == 2; /* composite mouse + touch screen */
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
+    if (sl->port == 2) x->ctl_requests++;
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
 
     const uint8_t *src = NULL;
@@ -319,14 +320,15 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     } else if (type == 0xa1 && req == 1) { /* GET_REPORT */
         if (is_tab) {
             uint16_t rtype = (uint16_t)(value >> 8), rid = (uint16_t)(value & 0xff);
-            if (rtype == 0x03 && rid == 3) { /* feature: contact count maximum */
+            /* Be lenient: some stacks ask for the feature report without an ID. */
+            if (rtype == 0x03) {
                 tmp[0] = 3, tmp[1] = HV_XHCI_TOUCH_MAX_CONTACTS;
                 src = tmp, len = 2;
-            } else if (rtype == 0x01 && rid == 1) { /* mouse report */
-                src = x->tab_state, len = HV_XHCI_TAB_REPORT_LEN;
-            } else if (rtype == 0x01 && rid == 2) { /* touch frame */
+            } else if (rid == 2) {
                 src = x->tch_state, len = HV_XHCI_TOUCH_REPORT_LEN;
-            } else return -1;
+            } else {
+                src = x->tab_state, len = HV_XHCI_TAB_REPORT_LEN;
+            }
         } else src = x->state, len = 8;
     } else if (type == 0xa1 && req == 2) { /* GET_IDLE */
         tmp[0] = sl->idle;
@@ -510,6 +512,7 @@ static void run_ep_in(HvXhci *x) {
             if (!deliver_hid_in(x, slot, rep, HV_XHCI_TOUCH_REPORT_LEN)) break;
             x->tch_head++;
             x->delivered++;
+            x->tch_delivered++;
             if (xlog() && x->delivered <= 24)
                 fprintf(stderr, "xhci: delivered touch report #%llu (contacts=%u)\n",
                         (unsigned long long)x->delivered, rep[1]);
@@ -1078,6 +1081,7 @@ void hv_xhci_touch(HvXhci *x, uint32_t contact_id, int down, double x_norm, doub
         x->tch_head++;
     }
     memcpy(x->tch_reports[x->tch_tail++ % HV_XHCI_REPORTS], rep, sizeof rep);
+    x->tch_queued++;
     pthread_mutex_unlock(&x->mu);
     hv_machine_wake(x->m);
 }
@@ -1129,4 +1133,10 @@ HvXhci *hv_xhci_create(HvMachine *m, HvPcie *bus) {
     }
     reset(x);
     return x;
+}
+
+void hv_xhci_touch_stats(HvXhci *x, uint64_t *queued, uint64_t *delivered, uint64_t *ctl) {
+    if (queued) *queued = x ? x->tch_queued : 0;
+    if (delivered) *delivered = x ? x->tch_delivered : 0;
+    if (ctl) *ctl = x ? x->ctl_requests : 0;
 }

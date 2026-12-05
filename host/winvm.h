@@ -52,6 +52,7 @@ void hv_winvm_tablet(double x_norm, double y_norm, uint8_t buttons, int8_t wheel
 void hv_winvm_send_touch(double x_norm, double y_norm, uint32_t contact_id, int down);
 void hv_winvm_send_ctrl_alt_del(void);
 void hv_winvm_usb_stats(int *kbd_ready, int *tab_ready, uint64_t *delivered);
+void hv_winvm_touch_stats(uint64_t *queued, uint64_t *delivered, uint64_t *ctl);
 void hv_winvm_engine_stats(uint64_t *jit_used_bytes, uint64_t *jit_cap_bytes,
                            uint64_t *jit_full_flushes, uint64_t *wfi_ticks);
 int hv_winvm_share_up(void);

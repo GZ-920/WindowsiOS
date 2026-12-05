@@ -530,10 +530,12 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     int kbdReady = 0, tabReady = 0;
     uint64_t usbDelivered = 0;
     uint64_t jitUsedBytes = 0, jitCapBytes = 0, jitFullFlushes = 0, wfiTicks = 0;
+    uint64_t touchQueued = 0, touchDelivered = 0, touchCtl = 0;
     double wfiIdlePct = _lastWfiIdlePct;
     uint64_t cpuPcs[8] = {0};
     if (running) {
         hv_winvm_usb_stats(&kbdReady, &tabReady, &usbDelivered);
+        hv_winvm_touch_stats(&touchQueued, &touchDelivered, &touchCtl);
         hv_winvm_engine_stats(&jitUsedBytes, &jitCapBytes, &jitFullFlushes, &wfiTicks);
         hv_winvm_cpu_pcs(cpuPcs);
         uint64_t nowMach = mach_absolute_time();
@@ -557,7 +559,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: baseline-fix2\n"
+        @"build: baseline-fix3\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -575,6 +577,9 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         @"usb_kbd_ready: %d\n"
         @"usb_tab_ready: %d\n"
         @"usb_delivered: %llu\n"
+        @"touch_queued: %llu\n"
+        @"touch_delivered: %llu\n"
+        @"touch_ctl_requests: %llu\n"
         @"share_up: %d\n"
         @"oauth_safari: %d\n"
         @"hinge_status: %ld\n"
@@ -601,6 +606,9 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         kbdReady,
         tabReady,
         usbDelivered,
+        touchQueued,
+        touchDelivered,
+        touchCtl,
         running ? hv_winvm_share_up() : 0,
         hv_share_url_handler_enabled(),
         (long)hingeStatus,
