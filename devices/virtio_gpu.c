@@ -398,7 +398,17 @@ static void notify(HvVirtio *v, int q) {
 
     pthread_mutex_lock(&g->mu);
     if (q == CURSORQ) {
-        while (hv_virtq_pop(v, q, &e) > 0) {
+        int rc;
+        while ((rc = hv_virtq_pop(v, q, &e)) != 0) {
+            if (rc < 0) {
+                /* A broken chain must be handed back, not dropped: a lost head
+                   leaves the driver waiting forever, which ends in a TDR, a
+                   device reset loop and finally a bugcheck. */
+                g->ring_err++;
+                hv_virtq_push(v, q, &e, 0);
+                any = 1;
+                continue;
+            }
             uint8_t req[HDR + 32];
             memset(req, 0, sizeof req);
             uint32_t got = hv_virtq_read(v, &e, 0, req, sizeof req);
@@ -414,7 +424,17 @@ static void notify(HvVirtio *v, int q) {
             any = 1;
         }
     } else {
-        while (hv_virtq_pop(v, q, &e) > 0) {
+        int rc;
+        while ((rc = hv_virtq_pop(v, q, &e)) != 0) {
+            if (rc < 0) {
+                g->ring_err++;
+                GpuHdr o = {.type = RESP_ERR_UNSPEC};
+                memcpy(resp, &o, sizeof o);
+                uint32_t n = hv_virtq_write(v, &e, 0, resp, (uint32_t)sizeof o);
+                hv_virtq_push(v, q, &e, n);
+                any = 1;
+                continue;
+            }
             uint32_t n = handle2d(g, &e, resp, sizeof resp);
             n = hv_virtq_write(v, &e, 0, resp, n);
             hv_virtq_push(v, q, &e, n);
@@ -481,7 +501,7 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
     pthread_mutex_lock(&g->mu);
     HvVgpuRes *r = find_res(g, g->scanout_res);
     int n = snprintf(buf, len,
-                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d feat=%llx/%llx status=%u cnt=%llu/%llu/%llu/%llu/%llu",
+                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d feat=%llx/%llx status=%u cnt=%llu/%llu/%llu/%llu/%llu err=%llu",
                      g->resets, (g->vio.status & 4) != 0, r ? r->width : 0, r ? r->height : 0,
                      g->pref_w, g->pref_h, (unsigned long long)g->cmds,
                      (unsigned long long)g->flushes, hv_pci_msix_enabled(&g->vio.pci),
@@ -490,7 +510,8 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
                      (unsigned)g->vio.status,
                      (unsigned long long)g->c_create, (unsigned long long)g->c_unref,
                      (unsigned long long)g->c_attach, (unsigned long long)g->c_detach,
-                     (unsigned long long)g->c_scanout);
+                     (unsigned long long)g->c_scanout,
+                     (unsigned long long)g->ring_err);
     /* command trace: oldest first, as type:response pairs */
     uint32_t shown = g->hist_n < 10 ? g->hist_n : 10;
     if ((unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, " hist=");
