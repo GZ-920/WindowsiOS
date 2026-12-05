@@ -89,12 +89,30 @@ final class VMViewModel: ObservableObject {
     @Published var activeSafariURL: IdentifiableURL? = nil
     @Published var useSafariForOAuth: Bool = WinIOSBridge.shared.useSafariForGuestLinks
     @Published var ipadTrackpadVisible: Bool = false
+    @Published var displayZoom: CGFloat = 1.0
+    @Published var nativeTouchEnabled: Bool = UserDefaults.standard.bool(forKey: "winios.nativeTouch") {
+        didSet { UserDefaults.standard.set(nativeTouchEnabled, forKey: "winios.nativeTouch") }
+    }
+    @Published var requestedRAMMB: Int = 0 {
+        didSet { WinIOSBridge.shared.requestedRAMMB = UInt64(max(0, requestedRAMMB)) }
+    }
+    @Published var toolbarActions: [WorkspaceAction] = VMViewModel.savedToolbarActions() {
+        didSet { UserDefaults.standard.set(toolbarActions.map(\.rawValue), forKey: "winios.toolbarOrder") }
+    }
+    @Published var visibleActions: Set<WorkspaceAction> = VMViewModel.savedVisibleActions() {
+        didSet {
+            UserDefaults.standard.set(toolbarActions.filter { visibleActions.contains($0) }.map(\.rawValue),
+                                      forKey: "winios.toolbarVisible")
+        }
+    }
+    @Published var importedFilesMessage: String? = nil
 
     private var didAutoLaunchAttempt = false
     private var oauthPollTimer: Timer? = nil
 
     init() {
         let bridge = WinIOSBridge.shared
+        requestedRAMMB = Int(bridge.requestedRAMMB)
         bridge.installTrapGuard()
         bridge.onStateChanged = { [weak self] in
             Task { @MainActor in
@@ -105,6 +123,65 @@ final class VMViewModel: ObservableObject {
         startOAuthPoller()
         Task { @MainActor [weak self] in
             self?.onAppBecameActive()
+        }
+    }
+
+    private static func savedToolbarActions() -> [WorkspaceAction] {
+        let saved = (UserDefaults.standard.stringArray(forKey: "winios.toolbarOrder") ?? [])
+            .compactMap(WorkspaceAction.init(rawValue:))
+        let unique = saved.reduce(into: [WorkspaceAction]()) { actions, action in
+            if !actions.contains(action) { actions.append(action) }
+        }
+        return unique + WorkspaceAction.allCases.filter { !unique.contains($0) }
+    }
+
+    private static func savedVisibleActions() -> Set<WorkspaceAction> {
+        if let saved = UserDefaults.standard.stringArray(forKey: "winios.toolbarVisible") {
+            return Set(saved.compactMap(WorkspaceAction.init(rawValue:)))
+        }
+        return [.start, .explorer, .keyboard, .trackpad, .nativeTouch, .rightClick, .importFiles]
+    }
+
+    func setToolbarAction(_ action: WorkspaceAction, visible: Bool) {
+        if visible { visibleActions.insert(action) }
+        else { visibleActions.remove(action) }
+    }
+
+    func moveToolbarActions(from source: IndexSet, to destination: Int) {
+        toolbarActions.move(fromOffsets: source, toOffset: destination)
+    }
+
+    func importFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let shared = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Shared", isDirectory: true)
+        // Security-scoped access is granted to the picker callback; keep it active
+        // until the background copy has finished.
+        let files = urls.map { ($0, $0.startAccessingSecurityScopedResource()) }
+        let onComplete: @MainActor (String) -> Void = { [weak self] message in
+            self?.importedFilesMessage = message
+        }
+        Task.detached(priority: .userInitiated) {
+            var imported = 0
+            var failure: String?
+            do { try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true) }
+            catch { failure = error.localizedDescription }
+            for (url, scoped) in files {
+                do {
+                    if failure == nil {
+                        let destination = shared.appendingPathComponent(url.lastPathComponent)
+                        if FileManager.default.fileExists(atPath: destination.path) {
+                            failure = "已存在同名文件：\(url.lastPathComponent)"
+                        } else {
+                            try FileManager.default.copyItem(at: url, to: destination)
+                            imported += 1
+                        }
+                    }
+                } catch { failure = error.localizedDescription }
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
+            let message = failure ?? "已导入 \(imported) 个文件；重启虚拟机后从“iOS IMPORT”只读盘查看"
+            await onComplete(message)
         }
     }
 

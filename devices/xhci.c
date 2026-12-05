@@ -124,6 +124,191 @@ static const uint8_t tab_config_desc[34] = {
     7, 5, 0x81, 3, 8, 0, 1,                                       /* EP1 IN, 8 bytes max, 1 ms */
 };
 
+/* ---- Port 3: USB HID Digitizer Touch Screen (Windows-native touch) ----
+   Five Finger logical collections, each with its own per-usage dimensions
+   (Contact Identifier, Tip Switch, X, Y), byte-aligned: 6 bytes per finger.
+   32-byte input report (Report ID 1):
+     byte 0: Report ID (1)
+     byte 1: Contact Count (active contacts, including a contact that was
+              just lifted — it stays one report with tip switch = 0)
+     bytes 2..31: 5 finger slots of (Contact ID, Tip Switch, X lo/hi, Y lo/hi)
+   Feature report (Report ID 2): Contact Count Maximum = 5.
+   Windows enumerates this as "HID-compliant touch screen" and injects
+   WM_TOUCH / pointer messages natively. */
+static const uint8_t tch_report_desc[] = {
+    0x05, 0x0d,             /* Usage Page (Digitizer) */
+    0x09, 0x04,             /* Usage (Touch Screen) */
+    0xa1, 0x01,             /* Collection (Application) */
+    0x85, 0x01,             /*   Report ID (1) */
+    0x09, 0x54,             /*   Usage (Contact Count) */
+    0x15, 0x00,             /*   Logical Minimum (0) */
+    0x25, 0x05,             /*   Logical Maximum (5) */
+    0x75, 0x08,             /*   Report Size (8) */
+    0x95, 0x01,             /*   Report Count (1) */
+    0x81, 0x02,             /*   Input (Data,Var,Abs) */
+    /* Finger 1 */
+    0x09, 0x22,             /*   Usage (Finger) */
+    0xa1, 0x00,             /*   Collection (Physical) */
+    0x09, 0x51,             /*     Usage (Contact Identifier) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x05,             /*     Logical Maximum (5) */
+    0x75, 0x08,             /*     Report Size (8) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x09, 0x42,             /*     Usage (Tip Switch) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x01,             /*     Logical Maximum (1) */
+    0x75, 0x01,             /*     Report Size (1 bit) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x75, 0x07,             /*     Pad to next byte */
+    0x81, 0x03,             /*     Input (Const,Var,Abs) */
+    0x05, 0x01,             /*     Usage Page (Generic Desktop) */
+    0x55, 0x0e, 0x65, 0x11, /*     SI Linear, centimeters at 0.01 cm per unit */
+    0x09, 0x30,             /*     Usage (X) */
+    0x15, 0x00, 0x26, 0xff, 0x7f, /* Logical range 0..32767 */
+    0x35, 0x00, 0x46, 0x24, 0x09, /* Physical range 0..2340 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0x09, 0x31,             /*     Usage (Y) */
+    0x46, 0x7c, 0x06,       /*     Physical range 0..1660 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0xc0,                   /*   End Collection */
+    /* Finger 2 */
+    0x05, 0x0d,             /*   Usage Page (Digitizer) */
+    0x09, 0x22,             /*   Usage (Finger) */
+    0xa1, 0x00,             /*   Collection (Physical) */
+    0x09, 0x51,             /*     Usage (Contact Identifier) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x05,             /*     Logical Maximum (5) */
+    0x75, 0x08,             /*     Report Size (8) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x09, 0x42,             /*     Usage (Tip Switch) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x01,             /*     Logical Maximum (1) */
+    0x75, 0x01,             /*     Report Size (1 bit) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x75, 0x07,             /*     Pad to next byte */
+    0x81, 0x03,             /*     Input (Const,Var,Abs) */
+    0x05, 0x01,             /*     Usage Page (Generic Desktop) */
+    0x55, 0x0e, 0x65, 0x11, /*     SI Linear, centimeters at 0.01 cm per unit */
+    0x09, 0x30,             /*     Usage (X) */
+    0x15, 0x00, 0x26, 0xff, 0x7f, /* Logical range 0..32767 */
+    0x35, 0x00, 0x46, 0x24, 0x09, /* Physical range 0..2340 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0x09, 0x31,             /*     Usage (Y) */
+    0x46, 0x7c, 0x06,       /*     Physical range 0..1660 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0xc0,                   /*   End Collection */
+    /* Finger 3 */
+    0x05, 0x0d,             /*   Usage Page (Digitizer) */
+    0x09, 0x22,             /*   Usage (Finger) */
+    0xa1, 0x00,             /*   Collection (Physical) */
+    0x09, 0x51,             /*     Usage (Contact Identifier) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x05,             /*     Logical Maximum (5) */
+    0x75, 0x08,             /*     Report Size (8) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x09, 0x42,             /*     Usage (Tip Switch) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x01,             /*     Logical Maximum (1) */
+    0x75, 0x01,             /*     Report Size (1 bit) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x75, 0x07,             /*     Pad to next byte */
+    0x81, 0x03,             /*     Input (Const,Var,Abs) */
+    0x05, 0x01,             /*     Usage Page (Generic Desktop) */
+    0x55, 0x0e, 0x65, 0x11, /*     SI Linear, centimeters at 0.01 cm per unit */
+    0x09, 0x30,             /*     Usage (X) */
+    0x15, 0x00, 0x26, 0xff, 0x7f, /* Logical range 0..32767 */
+    0x35, 0x00, 0x46, 0x24, 0x09, /* Physical range 0..2340 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0x09, 0x31,             /*     Usage (Y) */
+    0x46, 0x7c, 0x06,       /*     Physical range 0..1660 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0xc0,                   /*   End Collection */
+    /* Finger 4 */
+    0x05, 0x0d,             /*   Usage Page (Digitizer) */
+    0x09, 0x22,             /*   Usage (Finger) */
+    0xa1, 0x00,             /*   Collection (Physical) */
+    0x09, 0x51,             /*     Usage (Contact Identifier) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x05,             /*     Logical Maximum (5) */
+    0x75, 0x08,             /*     Report Size (8) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x09, 0x42,             /*     Usage (Tip Switch) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x01,             /*     Logical Maximum (1) */
+    0x75, 0x01,             /*     Report Size (1 bit) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x75, 0x07,             /*     Pad to next byte */
+    0x81, 0x03,             /*     Input (Const,Var,Abs) */
+    0x05, 0x01,             /*     Usage Page (Generic Desktop) */
+    0x55, 0x0e, 0x65, 0x11, /*     SI Linear, centimeters at 0.01 cm per unit */
+    0x09, 0x30,             /*     Usage (X) */
+    0x15, 0x00, 0x26, 0xff, 0x7f, /* Logical range 0..32767 */
+    0x35, 0x00, 0x46, 0x24, 0x09, /* Physical range 0..2340 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0x09, 0x31,             /*     Usage (Y) */
+    0x46, 0x7c, 0x06,       /*     Physical range 0..1660 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0xc0,                   /*   End Collection */
+    /* Finger 5 */
+    0x05, 0x0d,             /*   Usage Page (Digitizer) */
+    0x09, 0x22,             /*   Usage (Finger) */
+    0xa1, 0x00,             /*   Collection (Physical) */
+    0x09, 0x51,             /*     Usage (Contact Identifier) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x05,             /*     Logical Maximum (5) */
+    0x75, 0x08,             /*     Report Size (8) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x09, 0x42,             /*     Usage (Tip Switch) */
+    0x15, 0x00,             /*     Logical Minimum (0) */
+    0x25, 0x01,             /*     Logical Maximum (1) */
+    0x75, 0x01,             /*     Report Size (1 bit) */
+    0x95, 0x01,             /*     Report Count (1) */
+    0x81, 0x02,             /*     Input (Data,Var,Abs) */
+    0x75, 0x07,             /*     Pad to next byte */
+    0x81, 0x03,             /*     Input (Const,Var,Abs) */
+    0x05, 0x01,             /*     Usage Page (Generic Desktop) */
+    0x55, 0x0e, 0x65, 0x11, /*     SI Linear, centimeters at 0.01 cm per unit */
+    0x09, 0x30,             /*     Usage (X) */
+    0x15, 0x00, 0x26, 0xff, 0x7f, /* Logical range 0..32767 */
+    0x35, 0x00, 0x46, 0x24, 0x09, /* Physical range 0..2340 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0x09, 0x31,             /*     Usage (Y) */
+    0x46, 0x7c, 0x06,       /*     Physical range 0..1660 x 0.01 cm */
+    0x75, 0x10, 0x95, 0x01, 0x81, 0x02,
+    0xc0,                   /*   End Collection */
+    0x05, 0x0d,             /*   Usage Page (Digitizer) */
+    0x85, 0x02,             /*   Report ID (2) */
+    0x09, 0x55,             /*   Usage (Contact Count Maximum) */
+    0x15, 0x00,             /*   Logical Minimum (0) */
+    0x25, 0x05,             /*   Logical Maximum (5) */
+    0x75, 0x08,             /*   Report Size (8) */
+    0x95, 0x01,             /*   Report Count (1) */
+    0xb1, 0x02,             /*   Feature (Data,Var,Abs) */
+    0xc0,                   /* End Collection */
+};
+
+static const uint8_t tch_device_desc[18] = {
+    18, 1, 0x00, 0x02, 0, 0, 0, 64,
+    0x27, 0x06, 0x03, 0x00, /* WindowsiOS USB Touch (0627:0003) */
+    0x00, 0x01, 1, 6, 7, 1,
+};
+
+static const uint8_t tch_config_desc[34] = {
+    9, 2, 34, 0, 1, 1, 0, 0xa0, 50,
+    9, 4, 0, 0, 1, 3, 0, 0, 0,                                    /* HID, non-boot report protocol */
+    9, 0x21, 0x01, 0x01, 0, 1, 0x22, (uint8_t)sizeof tch_report_desc, (uint8_t)(sizeof tch_report_desc >> 8),
+    7, 5, 0x81, 3, HV_XHCI_TOUCH_REPORT_LEN, 0, 1,                 /* EP1 IN interrupt, full-speed, 1 ms */
+};
+
 static const char *const strings[] = {
     NULL,
     "WindowsiOS",
@@ -131,6 +316,8 @@ static const char *const strings[] = {
     "KBD01",
     "WindowsiOS USB Tablet",
     "TAB01",
+    "WindowsiOS USB Touch",
+    "TCH01",
 };
 
 static int xlog(void) {
@@ -265,7 +452,9 @@ static void set_ep_state(HvXhci *x, int slot, int dci, uint32_t state) {
 /* ---- control requests for Port 1 (Keyboard) and Port 2 (Tablet) ---- */
 
 static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *out, int max) {
+    if (max < 0) return -1;
     int is_tab = sl->port == 2;
+    int is_touch = sl->port == 3;
     uint8_t type = setup[0], req = setup[1];
     uint16_t value = (uint16_t)(setup[2] | setup[3] << 8);
     if (xlog()) fprintf(stderr, "xhci port %d: request %02x %02x value %04x len %u\n", sl->port, type, req, value, setup[6] | setup[7] << 8);
@@ -274,10 +463,10 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
     int len = 0;
     uint8_t tmp[128];
 
-    const uint8_t *dev_d = is_tab ? tab_device_desc : kbd_device_desc;
-    const uint8_t *cfg_d = is_tab ? tab_config_desc : kbd_config_desc;
-    const uint8_t *rep_d = is_tab ? tab_report_desc : kbd_report_desc;
-    int rep_d_len = is_tab ? (int)sizeof(tab_report_desc) : (int)sizeof(kbd_report_desc);
+    const uint8_t *dev_d = is_touch ? tch_device_desc : is_tab ? tab_device_desc : kbd_device_desc;
+    const uint8_t *cfg_d = is_touch ? tch_config_desc : is_tab ? tab_config_desc : kbd_config_desc;
+    const uint8_t *rep_d = is_touch ? tch_report_desc : is_tab ? tab_report_desc : kbd_report_desc;
+    int rep_d_len = is_touch ? (int)sizeof(tch_report_desc) : is_tab ? (int)sizeof(tab_report_desc) : (int)sizeof(kbd_report_desc);
 
     if (type == 0x80 && req == 6) { /* GET_DESCRIPTOR (device) */
         uint8_t dt = value >> 8, idx = value & 0xff;
@@ -312,7 +501,15 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         tmp[0] = 0;
         src = tmp, len = 1;
     } else if (type == 0xa1 && req == 1) { /* GET_REPORT */
-        if (is_tab) src = x->tab_state, len = 6;
+        if (is_touch) {
+            uint16_t rtype = (uint16_t)(value >> 8), rid = (uint16_t)(value & 0xff);
+            if (rtype == 0x03 && rid == 2) { /* feature: Contact Count Maximum */
+                tmp[0] = 2, tmp[1] = HV_XHCI_TOUCH_MAX_CONTACTS;
+                src = tmp, len = 2;
+            } else if (rtype == 0x01 && rid == 1) { /* input report */
+                src = x->tch_state, len = HV_XHCI_TOUCH_REPORT_LEN;
+            } else return -1;
+        } else if (is_tab) src = x->tab_state, len = 6;
         else src = x->state, len = 8;
     } else if (type == 0xa1 && req == 2) { /* GET_IDLE */
         tmp[0] = sl->idle;
@@ -333,7 +530,8 @@ static int control(HvXhci *x, HvXhciSlot *sl, const uint8_t setup[8], uint8_t *o
         return -1;
     }
     if (len > max) len = max;
-    memcpy(out, src, (size_t)len);
+    if (len && !src) return -1;
+    if (len) memcpy(out, src, (size_t)len);
     return len;
 }
 
@@ -342,7 +540,7 @@ static void run_ep0(HvXhci *x, int slot) {
     HvXhciRing *r = &sl->ep[1];
     uint32_t trb[4];
     uint64_t at;
-    uint8_t setup[8], reply[256];
+    uint8_t setup[8], reply[sizeof tch_report_desc > 256 ? sizeof tch_report_desc : 256];
     int reply_len = 0, reply_off = 0, stalled = 0, td_short = 0;
     uint32_t edtla = 0;
     while (ring_peek(x, r, trb, &at)) {
@@ -353,7 +551,8 @@ static void run_ep0(HvXhci *x, int slot) {
         if (type == TRB_SETUP) {
             memcpy(setup, trb, 8);
             uint16_t wlen = (uint16_t)(setup[6] | setup[7] << 8);
-            reply_len = control(x, sl, setup, reply, wlen < sizeof reply ? wlen : (int)sizeof reply);
+            reply_len = control(x, sl, setup, reply,
+                                wlen < sizeof reply ? (int)wlen : (int)sizeof reply);
             reply_off = 0;
             stalled = reply_len < 0;
             edtla = 0;
@@ -497,6 +696,19 @@ static void run_ep_in(HvXhci *x) {
                 fprintf(stderr, "xhci: delivered tab report #%llu (btn=%02x)\n", (unsigned long long)x->delivered, rep[0]);
         }
     }
+    /* Port 3: Digitizer Touch Screen */
+    if (x->touch_slot && x->slots[x->touch_slot].ep_running[HID_DCI_IN]) {
+        int slot = x->touch_slot;
+        while (x->tch_head != x->tch_tail) {
+            const uint8_t *rep = x->tch_reports[x->tch_head % x->tch_capacity];
+            if (!deliver_hid_in(x, slot, rep, HV_XHCI_TOUCH_REPORT_LEN)) break;
+            x->tch_head++;
+            x->delivered++;
+            if (xlog() && x->delivered <= 24)
+                fprintf(stderr, "xhci: delivered touch report #%llu (contacts=%u)\n",
+                        (unsigned long long)x->delivered, rep[1]);
+        }
+    }
     pthread_mutex_unlock(&x->mu);
 }
 
@@ -534,6 +746,7 @@ static int address_device(HvXhci *x, int slot, uint64_t input, int bsr) {
     x->slots[slot].idle = 0;
     if (port == 1) x->kbd_slot = slot;
     else if (port == 2) x->tab_slot = slot;
+    else if (port == 3) x->touch_slot = slot;
     init_ring_from_ctx(x, slot, 1);
     return CC_SUCCESS;
 }
@@ -603,6 +816,7 @@ static void run_commands(HvXhci *x) {
             if (slot >= 1 && slot <= HV_XHCI_SLOTS) {
                 if (slot == x->kbd_slot) x->kbd_slot = 0;
                 if (slot == x->tab_slot) x->tab_slot = 0;
+                if (slot == x->touch_slot) x->touch_slot = 0;
                 memset(&x->slots[slot], 0, sizeof x->slots[slot]);
             }
             break;
@@ -727,6 +941,7 @@ static void reset(HvXhci *x) {
     memset(x->slots, 0, sizeof x->slots);
     x->kbd_slot = 0;
     x->tab_slot = 0;
+    x->touch_slot = 0;
     ports_connect_init(x);
     update_irq(x);
 }
@@ -951,6 +1166,100 @@ void hv_xhci_tablet(HvXhci *x, int abs_x, int abs_y, uint8_t buttons, int8_t whe
     hv_machine_wake(x->m);
 }
 
+void hv_xhci_touch(HvXhci *x, uint32_t contact_id, int down, double x_norm, double y_norm) {
+    if (!x) return;
+    if (contact_id == 0 || contact_id > HV_XHCI_TOUCH_MAX_CONTACTS) contact_id = 1;
+    int cx = (int)(x_norm * 32767.0 + 0.5);
+    int cy = (int)(y_norm * 32767.0 + 0.5);
+    if (cx < 0) cx = 0;
+    if (cx > 32767) cx = 32767;
+    if (cy < 0) cy = 0;
+    if (cy > 32767) cy = 32767;
+
+    pthread_mutex_lock(&x->mu);
+
+    /* Contacts that already delivered their release report (tip = 0 in the
+     * previous report) leave the state now; the release itself stays queued. */
+    for (int i = 0; i < HV_XHCI_TOUCH_MAX_CONTACTS; i++) {
+        if (x->tch_present[i] && !x->tch_tip[i]) x->tch_present[i] = 0;
+    }
+
+    int slot = -1;
+    for (int i = 0; i < HV_XHCI_TOUCH_MAX_CONTACTS; i++) {
+        if (x->tch_present[i] && x->tch_ids[i] == contact_id) { slot = i; break; }
+    }
+    if (down) {
+        if (slot < 0) {
+            for (int i = 0; i < HV_XHCI_TOUCH_MAX_CONTACTS; i++) {
+                if (!x->tch_present[i]) { slot = i; break; }
+            }
+        }
+        if (slot >= 0) {
+            x->tch_present[slot] = 1;
+            x->tch_ids[slot] = (uint8_t)contact_id;
+            x->tch_tip[slot] = 1;
+            x->tch_lifted[slot] = 0;
+            x->tch_x[slot] = cx;
+            x->tch_y[slot] = cy;
+        }
+    } else if (slot >= 0) {
+        /* Release: tip switch off; the contact stays in this report (count
+         * still includes it) so Windows sees the UP, then it is dropped. */
+        x->tch_tip[slot] = 0;
+        x->tch_lifted[slot] = 1;
+    }
+
+    /* Rebuild the 32-byte report: present contacts first, idle slots zeroed. */
+    uint8_t rep[HV_XHCI_TOUCH_REPORT_LEN];
+    memset(rep, 0, sizeof rep);
+    rep[0] = 1; /* Report ID */
+    int count = 0;
+    for (int i = 0; i < HV_XHCI_TOUCH_MAX_CONTACTS; i++) count += x->tch_present[i];
+    rep[1] = (uint8_t)count;
+    int b = 2;
+    for (int i = 0; i < HV_XHCI_TOUCH_MAX_CONTACTS; i++) {
+        if (x->tch_present[i]) {
+            rep[b++] = x->tch_ids[i];
+            rep[b++] = x->tch_tip[i] ? 0x01 : 0x00; /* Tip Switch */
+            rep[b++] = (uint8_t)(x->tch_x[i] & 0xff);
+            rep[b++] = (uint8_t)((x->tch_x[i] >> 8) & 0xff);
+            rep[b++] = (uint8_t)(x->tch_y[i] & 0xff);
+            rep[b++] = (uint8_t)((x->tch_y[i] >> 8) & 0xff);
+        }
+    }
+    memcpy(x->tch_state, rep, sizeof rep);
+
+    /* Keep the first DOWN and last UP in order; a move may replace only a
+     * queued move when an earlier frame for the same contacts remains queued. */
+    if (x->tch_tail > x->tch_head + 1 && down && slot >= 0) {
+        uint8_t *prev = x->tch_reports[(x->tch_tail - 1) % HV_XHCI_REPORTS];
+        const uint8_t *before = x->tch_reports[(x->tch_tail - 2) % HV_XHCI_REPORTS];
+        if (prev[1] == rep[1] && before[1] == rep[1]) {
+            int same = 1;
+            for (int i = 0; i < rep[1]; i++) {
+                int pb = 2 + 6 * i;
+                if (!prev[pb + 1] || prev[pb] != rep[pb] ||
+                    before[pb] != rep[pb] || !before[pb + 1]) { same = 0; break; }
+            }
+            if (same) {
+                memcpy(prev, rep, sizeof rep);
+                pthread_mutex_unlock(&x->mu);
+                hv_machine_wake(x->m);
+                return;
+            }
+        }
+    }
+    if (x->tch_tail - x->tch_head >= HV_XHCI_REPORTS) {
+        /* Preserve queued DOWN/UP transitions. If the guest is too slow,
+         * discard only a new motion report, never evict a pending release. */
+        pthread_mutex_unlock(&x->mu);
+        return;
+    }
+    memcpy(x->tch_reports[x->tch_tail++ % HV_XHCI_REPORTS], rep, sizeof rep);
+    pthread_mutex_unlock(&x->mu);
+    hv_machine_wake(x->m);
+}
+
 static const uint8_t linux_to_hid[256] = {
     0x00, 0x29, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e, 0x2a, 0x2b,
     0x14, 0x1a, 0x08, 0x15, 0x17, 0x1c, 0x18, 0x0c, 0x12, 0x13, 0x2f, 0x30, 0x28, 0xe0, 0x04, 0x16,
@@ -975,7 +1284,7 @@ void hv_xhci_key_linux(HvXhci *x, uint16_t code, int down) {
 }
 
 void hv_xhci_poll(HvXhci *x) {
-    if (!x || (x->rhead == x->rtail && x->thead == x->ttail)) return;
+    if (!x || (x->rhead == x->rtail && x->thead == x->ttail && x->tch_head == x->tch_tail)) return;
     run_ep_in(x);
 }
 

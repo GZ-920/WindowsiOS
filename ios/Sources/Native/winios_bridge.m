@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #import "winios_bridge.h"
+#import "import_disk.h"
 
 #include "hvsparse.h"
 #include "share.h"
@@ -252,6 +253,14 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     return d;
 }
 
+- (uint64_t)requestedRAMMB {
+    return (uint64_t)[[NSUserDefaults standardUserDefaults] integerForKey:@"winios.requestedRAMMB"];
+}
+
+- (void)setRequestedRAMMB:(uint64_t)requestedRAMMB {
+    [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)requestedRAMMB forKey:@"winios.requestedRAMMB"];
+}
+
 - (NSString *)documentsPath {
     return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject ?: NSTemporaryDirectory();
 }
@@ -388,15 +397,22 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     uint64_t preallocBytes = 0;
     void *preallocRam = winios_jit_guest_ram(&preallocBytes);
     uint64_t ramMB = 3072;
+    uint64_t availMB = [self availableMemoryMB];
     if (preallocRam && preallocBytes >= (1024ull << 20)) {
         ramMB = preallocBytes >> 20;
-    } else {
-        uint64_t availMB = [self availableMemoryMB];
-        if (availMB >= 5000) ramMB = 4096;
-        else if (availMB >= 4200) ramMB = 3584;
-        else if (availMB < 3400 && availMB > 1800) ramMB = (availMB - 768) & ~127ull;
-        else if (availMB <= 1800) ramMB = 2048;
+    } else if (availMB >= 5000) ramMB = 4096;
+    else if (availMB >= 4200) ramMB = 3584;
+    else if (availMB < 3400 && availMB > 1800) ramMB = (availMB - 768) & ~127ull;
+    else if (availMB <= 1800) ramMB = 2048;
+
+    uint64_t requested = self.requestedRAMMB;
+    if (requested >= 2048 && requested <= 6144) {
+        uint64_t safeMax = preallocRam && preallocBytes >= (2048ull << 20)
+            ? preallocBytes >> 20
+            : (availMB > 1536 ? (availMB - 1536) & ~127ull : 2048);
+        ramMB = MIN(requested, MAX((uint64_t)2048, safeMax));
     }
+    /* A smaller guest size can safely use the beginning of preallocated RAM. */
 
     NSString *sharedDir = [[self documentsPath] stringByAppendingPathComponent:@"Shared"];
     [[NSFileManager defaultManager] createDirectoryAtPath:sharedDir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -408,6 +424,14 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *codePath = [dir stringByAppendingPathComponent:@"code.fd"];
     NSString *varsPath = [dir stringByAppendingPathComponent:@"vars.fd"];
     NSString *diskPath = [dir stringByAppendingPathComponent:@"windows11.img"];
+    NSString *importsPath = [[self documentsPath] stringByAppendingPathComponent:@"imports-fat16.img"];
+    NSError *importError = nil;
+    NSString *importsDisk = WinIOSBuildImportDisk(sharedDir, importsPath, &importError);
+    if (importError) {
+        _vmStatus = [NSString stringWithFormat:@"导入磁盘构建失败: %@", importError.localizedDescription];
+        [self notifyChanged];
+        return;
+    }
 
     _configuredRamMB = ramMB;
     _configuredCPUs = 4;
@@ -416,7 +440,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         .code_fd = codePath.fileSystemRepresentation,
         .vars_fd = varsPath.fileSystemRepresentation,
         .disk0 = diskPath.fileSystemRepresentation,
-        .disk1 = NULL,
+        .disk1 = importsDisk ? importsDisk.fileSystemRepresentation : NULL,
         .share_dir = sharedDir.fileSystemRepresentation,
         .share_sock = shareSock.fileSystemRepresentation,
         .ncpus = _configuredCPUs,
@@ -427,7 +451,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         .prealloc_ram = preallocRam,
         .no_net = 0,
         .enable_sound = 1,
-        .log = 2,
+        .log = 0,
         .stats_interval = 0,
     };
 
@@ -542,7 +566,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: smcfix-corrected+pclog+stderr-v4\n"
+        @"build: ipad-ui-touch-v5\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -610,6 +634,11 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 - (void)sendTabletNormalizedX:(double)x y:(double)y buttons:(uint8_t)buttons wheel:(int8_t)wheel {
     if (!_vmRunning) return;
     hv_winvm_tablet(x, y, buttons, wheel);
+}
+
+- (void)sendTouchNormalizedX:(double)x y:(double)y contactID:(uint32_t)contactID down:(BOOL)down {
+    if (!_vmRunning) return;
+    hv_winvm_send_touch(x, y, contactID, down ? 1 : 0);
 }
 
 - (void)sendKeyHid:(uint8_t)usage down:(BOOL)down {
