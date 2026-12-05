@@ -64,12 +64,15 @@ struct SessionView: View {
                 WorkspaceSettingsView(vm: vm)
                     .preferredColorScheme(.dark)
             }
-            .fileImporter(isPresented: $showingFileImporter,
-                          allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls): vm.importFiles(urls)
-                case .failure(let error): vm.importedFilesMessage = error.localizedDescription
-                }
+            .sheet(isPresented: $showingFileImporter) {
+                FileImportPicker(
+                    onPick: { urls in
+                        showingFileImporter = false
+                        vm.importFiles(urls)
+                    },
+                    onCancel: { showingFileImporter = false }
+                )
+                .ignoresSafeArea()
             }
             .alert("导入文件", isPresented: Binding(
                 get: { vm.importedFilesMessage != nil },
@@ -233,6 +236,7 @@ struct SessionView: View {
                         maxWidth: w - 20,
                         maxHeight: min((w - 20) * 0.76, h * 0.64)
                     )
+                    .padding(.bottom, vm.keyboardBottomInset)
 
                     // Subtle Monospaced Hardware Spec Strip + Studio Quick Pad
                     surfaceStudioFooterStrip(viewportSize: geo.size)
@@ -244,8 +248,9 @@ struct SessionView: View {
                 // Landscape Open Canvas: Maximum Edge-to-Edge Framed Display
                 framedStudioDisplay(
                     maxWidth: w - 16,
-                    maxHeight: h - 14
+                    maxHeight: h - 14 - vm.keyboardBottomInset
                 )
+                .padding(.bottom, vm.keyboardBottomInset)
             }
 
             // Floating Smoked-Obsidian Surface Command Pill

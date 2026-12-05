@@ -89,6 +89,9 @@ final class VMViewModel: ObservableObject {
     @Published var activeSafariURL: IdentifiableURL? = nil
     @Published var useSafariForOAuth: Bool = WinIOSBridge.shared.useSafariForGuestLinks
     @Published var ipadTrackpadVisible: Bool = false
+    /// Height covered by the on-screen keyboard, so the Windows desktop can be
+    /// moved above it instead of hiding behind it.
+    @Published var keyboardBottomInset: CGFloat = 0
     @Published var nativeTouchEnabled: Bool = UserDefaults.standard.bool(forKey: "winios.nativeTouch") {
         didSet { UserDefaults.standard.set(nativeTouchEnabled, forKey: "winios.nativeTouch") }
     }
@@ -120,8 +123,27 @@ final class VMViewModel: ObservableObject {
         }
         syncFromBridge()
         startOAuthPoller()
+        observeKeyboard()
         Task { @MainActor [weak self] in
             self?.onAppBecameActive()
+        }
+    }
+
+    private func observeKeyboard() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification,
+                           object: nil, queue: .main) { [weak self] note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let window = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                .first
+            let bounds = window?.bounds ?? UIScreen.main.bounds
+            let overlap = max(0, bounds.maxY - frame.minY)
+            self?.keyboardBottomInset = overlap
+        }
+        center.addObserver(forName: UIResponder.keyboardWillHideNotification,
+                           object: nil, queue: .main) { [weak self] _ in
+            self?.keyboardBottomInset = 0
         }
     }
 
@@ -151,30 +173,33 @@ final class VMViewModel: ObservableObject {
     }
 
     func importFiles(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else {
+            importedFilesMessage = "未选择文件"
+            return
+        }
         let shared = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Shared", isDirectory: true)
-        // Security-scoped access is granted to the picker callback; keep it active
-        // until the background copy has finished.
-        let files = urls.map { ($0, $0.startAccessingSecurityScopedResource()) }
+        // The picker was asked for copies, so these URLs live in the app's own
+        // container and need no security-scoped access.
+        let files = urls
         Task.detached(priority: .userInitiated) { [weak self] in
             var imported = 0
             var failure: String?
             do { try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true) }
             catch { failure = error.localizedDescription }
-            for (url, scoped) in files {
+            for url in files {
+                guard failure == nil else { break }
+                let destination = shared.appendingPathComponent(url.lastPathComponent)
                 do {
-                    if failure == nil {
-                        let destination = shared.appendingPathComponent(url.lastPathComponent)
-                        if FileManager.default.fileExists(atPath: destination.path) {
-                            failure = "已存在同名文件：\(url.lastPathComponent)"
-                        } else {
-                            try FileManager.default.copyItem(at: url, to: destination)
-                            imported += 1
-                        }
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        failure = "已存在同名文件：\(url.lastPathComponent)"
+                        continue
                     }
-                } catch { failure = error.localizedDescription }
-                if scoped { url.stopAccessingSecurityScopedResource() }
+                    try FileManager.default.copyItem(at: url, to: destination)
+                    imported += 1
+                } catch {
+                    failure = "\(url.lastPathComponent)：\(error.localizedDescription)"
+                }
             }
             let message = failure ?? "已导入 \(imported) 个文件到 Shared"
             await MainActor.run { self?.importedFilesMessage = message }

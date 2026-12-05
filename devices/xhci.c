@@ -528,7 +528,9 @@ static void run_ep0(HvXhci *x, int slot) {
     HvXhciRing *r = &sl->ep[1];
     uint32_t trb[4];
     uint64_t at;
-    uint8_t setup[8], reply[256];
+    /* Large enough for every descriptor we serve: the touch report descriptor
+     * alone is over 300 bytes and must never be truncated. */
+    uint8_t setup[8], reply[2048];
     int reply_len = 0, reply_off = 0, stalled = 0, td_short = 0;
     uint32_t edtla = 0;
     while (ring_peek(x, r, trb, &at)) {
@@ -539,7 +541,7 @@ static void run_ep0(HvXhci *x, int slot) {
         if (type == TRB_SETUP) {
             memcpy(setup, trb, 8);
             uint16_t wlen = (uint16_t)(setup[6] | setup[7] << 8);
-            reply_len = control(x, sl, setup, reply, wlen < sizeof reply ? wlen : (int)sizeof reply);
+            reply_len = control(x, sl, setup, reply, (int)wlen < (int)sizeof reply ? (int)wlen : (int)sizeof reply);
             reply_off = 0;
             stalled = reply_len < 0;
             edtla = 0;
