@@ -74,8 +74,20 @@ extern uint64_t winios_brk_probe(void);
  * `_M<size>,rx` allocation takes the first-fit hole. */
 #define WINIOS_JIT_LOW_LIMIT 0x7000000000ull
 __attribute__((used, aligned(16384)))
-static uint8_t g_jit_reserve[WINIOS_JIT_DEFAULT_BYTES + (16u << 10)];
+static uint8_t g_jit_reserve[WINIOS_JIT_MAX_BYTES + (16u << 10)];
 static bool g_jit_reserve_released;
+static uint32_t g_cfg_jit_mb, g_cfg_ram_mb;
+
+void winios_jit_configure(uint32_t jit_mb, uint32_t ram_mb) {
+    g_cfg_jit_mb = jit_mb;
+    g_cfg_ram_mb = ram_mb;
+}
+
+size_t winios_jit_configured_bytes(void) {
+    size_t mb = g_cfg_jit_mb;
+    if (mb < 128 || (mb << 20) > WINIOS_JIT_MAX_BYTES) return WINIOS_JIT_DEFAULT_BYTES;
+    return mb << 20;
+}
 
 static _Thread_local bool g_expecting_jit_trap;
 static struct sigaction g_prev_sigtrap;
@@ -161,11 +173,11 @@ size_t winios_available_memory_bytes(void) {
 }
 
 static void release_low_hold(size_t bytes) {
-    if (g_jit_reserve_released || bytes > WINIOS_JIT_DEFAULT_BYTES) return;
+    if (g_jit_reserve_released || bytes > WINIOS_JIT_MAX_BYTES) return;
     vm_address_t start = ((vm_address_t)g_jit_reserve + 16383) & ~(vm_address_t)16383;
-    kern_return_t kr = vm_deallocate(mach_task_self(), start, WINIOS_JIT_DEFAULT_BYTES);
+    kern_return_t kr = vm_deallocate(mach_task_self(), start, WINIOS_JIT_MAX_BYTES);
     WINIOS_LOG("released low __DATA hold at %#lx (%zu MiB): %s",
-               (unsigned long)start, WINIOS_JIT_DEFAULT_BYTES >> 20, mach_error_string(kr));
+               (unsigned long)start, WINIOS_JIT_MAX_BYTES >> 20, mach_error_string(kr));
     g_jit_reserve_released = true;
 }
 
@@ -200,7 +212,7 @@ static bool jit_selftest(const WinIosDualMapping *m) {
 
 bool winios_jit_acquire(size_t bytes, bool detach_after) {
     if (atomic_load(&g_jit_live)) return true;
-    if (bytes == 0) bytes = WINIOS_JIT_DEFAULT_BYTES;
+    if (bytes == 0) bytes = winios_jit_configured_bytes();
     bytes = (bytes + 0x3fffu) & ~(size_t)0x3fffu;
 
     if (!winios_jit_is_debugger_attached()) {

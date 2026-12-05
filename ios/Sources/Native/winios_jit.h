@@ -20,7 +20,11 @@ typedef struct WinIosDualMapping {
     size_t   size;
 } WinIosDualMapping;
 
-#define WINIOS_JIT_DEFAULT_BYTES ((size_t)384u << 20) /* 384 MiB */
+#define WINIOS_JIT_DEFAULT_BYTES ((size_t)256u << 20) /* 256 MiB measured smoothest */
+#define WINIOS_JIT_MAX_BYTES ((size_t)768u << 20) /* largest cache this app reserves room for */
+
+void winios_jit_configure(uint32_t jit_mb, uint32_t ram_mb);
+size_t winios_jit_configured_bytes(void);
 
 void winios_jit_install_trap_handler(void);
 bool winios_jit_is_debugger_attached(void);

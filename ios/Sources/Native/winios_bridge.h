@@ -23,6 +23,7 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, readonly) uint64_t presentedFrames;
 @property (nonatomic, readonly) uint64_t availableMemoryMB;
 @property (nonatomic) uint64_t requestedRAMMB; /* 0 = automatic; applied on next VM start */
+@property (nonatomic) uint32_t requestedJITMB; /* 0 = 256 MiB default; applied on next VM start */
 @property (nonatomic, readonly) BOOL usbKeyboardReady;
 @property (nonatomic, readonly) BOOL usbTabletReady;
 @property (nonatomic, readonly) uint64_t usbEventsDelivered;

@@ -175,8 +175,17 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     [self notifyChanged];
 }
 
+- (uint32_t)requestedJITMB {
+    return (uint32_t)[[NSUserDefaults standardUserDefaults] integerForKey:@"winios.requestedJITMB"];
+}
+
+- (void)setRequestedJITMB:(uint32_t)requestedJITMB {
+    [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)requestedJITMB forKey:@"winios.requestedJITMB"];
+}
+
 - (BOOL)tryAcquireJIT:(BOOL)detachAfter {
-    BOOL ok = winios_jit_acquire(WINIOS_JIT_DEFAULT_BYTES, detachAfter);
+    winios_jit_configure(self.requestedJITMB, (uint32_t)self.requestedRAMMB);
+    BOOL ok = winios_jit_acquire(0, detachAfter);
     dispatch_async(_diagQueue, ^{
         [self writeDiagnosticsSnapshot];
     });
@@ -566,7 +575,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: ipad-ui-touch-v5\n"
+        @"build: applevm-compat-v6\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"

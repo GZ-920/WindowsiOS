@@ -55,6 +55,16 @@ struct WorkspaceSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("JIT 代码缓存") {
+                    Picker("缓存大小", selection: $vm.requestedJITMB) {
+                        Text("256 MB（推荐）").tag(256)
+                        ForEach([384, 512, 640, 768], id: \.self) { amount in
+                            Text("\(amount) MB").tag(amount)
+                        }
+                    }
+                    Text("AppleVM 实测 256 MB 最流畅；更大缓存清空次数少，但系统改写代码时的停顿更长。下次启动生效。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("虚拟机内存") {
                     Picker("分配内存", selection: $vm.requestedRAMMB) {
                         Text("自动").tag(0)

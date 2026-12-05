@@ -90,6 +90,9 @@ final class VMViewModel: ObservableObject {
     @Published var useSafariForOAuth: Bool = WinIOSBridge.shared.useSafariForGuestLinks
     @Published var ipadTrackpadVisible: Bool = false
     @Published var displayZoom: CGFloat = 1.0
+    @Published var requestedJITMB: Int = 0 {
+        didSet { WinIOSBridge.shared.requestedJITMB = UInt32(max(0, requestedJITMB)) }
+    }
     @Published var nativeTouchEnabled: Bool = UserDefaults.standard.bool(forKey: "winios.nativeTouch") {
         didSet { UserDefaults.standard.set(nativeTouchEnabled, forKey: "winios.nativeTouch") }
     }
@@ -113,6 +116,7 @@ final class VMViewModel: ObservableObject {
     init() {
         let bridge = WinIOSBridge.shared
         requestedRAMMB = Int(bridge.requestedRAMMB)
+        requestedJITMB = Int(bridge.requestedJITMB)
         bridge.installTrapGuard()
         bridge.onStateChanged = { [weak self] in
             Task { @MainActor in
