@@ -73,9 +73,33 @@ HvFbDisplay *hv_fb_display_create(HvMachine *m, HvFwCfg *fw_cfg) {
     return fb;
 }
 
+void hv_fb_display_set_override(HvFbDisplay *fb, const uint8_t *pixels, uint32_t w, uint32_t h, uint32_t stride) {
+    if (!fb) return;
+    pthread_mutex_lock(&fb->mu);
+    fb->ov_px = pixels;
+    fb->ov_w = pixels ? w : 0;
+    fb->ov_h = pixels ? h : 0;
+    fb->ov_stride = pixels ? stride : 0;
+    fb->ov_active = pixels && w >= 64 && h >= 64;
+    pthread_mutex_unlock(&fb->mu);
+}
+
+void hv_fb_display_override_flushed(HvFbDisplay *fb) {
+    /* Nothing to schedule: the presenter snapshots the buffer every frame. */
+    (void)fb;
+}
+
 int hv_fb_display_get_frame(HvFbDisplay *fb, const uint8_t **pixels, uint32_t *w, uint32_t *h, uint32_t *stride) {
     if (!fb) return -1;
     pthread_mutex_lock(&fb->mu);
+    if (fb->ov_active && fb->ov_px) {
+        *pixels = fb->ov_px;
+        *w = fb->ov_w;
+        *h = fb->ov_h;
+        *stride = fb->ov_stride;
+        pthread_mutex_unlock(&fb->mu);
+        return 0;
+    }
     if (!fb->active || !fb->fb_host || !fb->width || !fb->height) {
         pthread_mutex_unlock(&fb->mu);
         return -1;

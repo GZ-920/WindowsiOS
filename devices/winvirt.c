@@ -207,6 +207,15 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
     if (disk0) b->nvme0 = hv_nvme_create(m, b->pcie, disk0, "WIN11IOS01");
     b->usb = hv_xhci_create(m, b->pcie);
     b->hda = hv_hda_create(m, b->pcie);
+    /* virtio-gpu 2D after the fixed devices so their slots never move; ramfb
+       stays the boot display until the guest driver flushes a frame.
+       WINIOS_NO_GPU=1 leaves it out. */
+    if (!getenv("WINIOS_NO_GPU")) {
+        uint32_t gw = 1280, gh = 800;
+        const char *gs = getenv("WINIOS_GPU_SIZE");
+        if (gs) sscanf(gs, "%ux%u", &gw, &gh);
+        b->gpu = hv_virtio_gpu_create(m, b->pcie, b->fb, gw, gh);
+    }
     if (disk1) b->nvme1 = hv_nvme_create(m, b->pcie, disk1, "WIN11INST");
     (void)enable_sound;
 

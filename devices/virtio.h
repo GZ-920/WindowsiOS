@@ -43,6 +43,12 @@ typedef struct HvVirtio {
     uint8_t config[256];
     uint32_t config_len;
     void (*notify)(struct HvVirtio *v, int q);
+    void (*on_reset)(struct HvVirtio *v);
+    /* MSI-X is opt-in: devices that need it (virtio-gpu) advertise vectors and
+       report through hv_pci_msix_notify; everything else stays on INTx. */
+    int use_msix;
+    uint16_t cfg_msix_vec;
+    uint16_t q_msix_vec[HV_VIRTQ_MAX];
     void (*config_write)(struct HvVirtio *v, uint32_t off, uint64_t val, unsigned size);
     void *dev;
 } HvVirtio;
@@ -55,6 +61,9 @@ void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_cod
 int hv_virtq_pop(HvVirtio *v, int q, HvVirtqElem *e);
 void hv_virtq_push(HvVirtio *v, int q, const HvVirtqElem *e, uint32_t written);
 void hv_virtio_interrupt(HvVirtio *v);
+/* Same, for one queue: routes through MSI-X when the device enabled it. */
+void hv_virtio_interrupt_q(HvVirtio *v, int q);
+void hv_virtio_enable_msix(HvVirtio *v, uint16_t nvec);
 
 /* Copy between an element's buffers and host memory, skipping `off` bytes of
    the readable (to) or writable (from) segments. Return bytes copied. */

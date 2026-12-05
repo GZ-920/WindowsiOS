@@ -48,13 +48,13 @@ static uint64_t common_read(HvVirtio *v, uint64_t off) {
     case 0x04: return v->dfsel < 2 ? (uint32_t)(v->features >> (32 * v->dfsel)) : 0;
     case 0x08: return v->gfsel;
     case 0x0c: return v->gfsel < 2 ? (uint32_t)(v->driver_features >> (32 * v->gfsel)) : 0;
-    case 0x10: return 0xffff;                  /* config_msix_vector: no MSI-X */
+    case 0x10: return v->use_msix ? v->cfg_msix_vec : 0xffff;
     case 0x12: return v->nq;
     case 0x14: return v->status;
     case 0x15: return v->config_gen;
     case 0x16: return v->qsel;
     case 0x18: return q ? q->size : 0;
-    case 0x1a: return 0xffff;
+    case 0x1a: return (v->use_msix && q) ? v->q_msix_vec[v->qsel] : 0xffff;
     case 0x1c: return q ? q->enabled : 0;
     case 0x1e: return v->qsel;                 /* queue_notify_off = queue index */
     case 0x20: return q ? (uint32_t)q->desc : 0;
@@ -85,9 +85,15 @@ static void common_write(HvVirtio *v, uint64_t off, uint64_t val, unsigned size)
         }
         break;
     case 0x14:
-        if ((uint8_t)val == 0) reset(v);
-        else v->status = (uint8_t)val;
+        if ((uint8_t)val == 0) {
+            reset(v);
+            if (v->on_reset) v->on_reset(v);
+        } else {
+            v->status = (uint8_t)val;
+        }
         break;
+    case 0x10: v->cfg_msix_vec = (uint16_t)val; break;
+    case 0x1a: if (v->use_msix && q && v->qsel < HV_VIRTQ_MAX) v->q_msix_vec[v->qsel] = (uint16_t)val; break;
     case 0x16: v->qsel = (uint16_t)val; break;
     case 0x18:
         if (q && val && val <= HV_VIRTQ_MAX_SIZE && !(val & (val - 1))) q->size = (uint16_t)val;
@@ -164,6 +170,24 @@ void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_cod
 void hv_virtio_interrupt(HvVirtio *v) {
     v->isr |= 1;
     hv_pci_set_intx(&v->pci, 1);
+}
+
+void hv_virtio_interrupt_q(HvVirtio *v, int q) {
+    if (v->use_msix && hv_pci_msix_enabled(&v->pci)) {
+        uint16_t vec = (q >= 0 && q < HV_VIRTQ_MAX) ? v->q_msix_vec[q] : 0;
+        if (vec == 0xffff) vec = 1;
+        hv_pci_msix_notify(&v->pci, vec);
+        return;
+    }
+    hv_virtio_interrupt(v);
+}
+
+void hv_virtio_enable_msix(HvVirtio *v, uint16_t nvec) {
+    if (nvec < 2) nvec = 2;
+    v->use_msix = 1;
+    v->cfg_msix_vec = 0;
+    for (int i = 0; i < HV_VIRTQ_MAX; i++) v->q_msix_vec[i] = (uint16_t)(1 + (i % (nvec - 1)));
+    hv_pci_add_msix(&v->pci, 0x40, 0, 0x2000, 0x3000, nvec);
 }
 
 int hv_virtq_pop(HvVirtio *v, int qi, HvVirtqElem *e) {
