@@ -58,6 +58,22 @@ typedef struct HvNvme {
     uint8_t *io_buf;
     uint32_t io_buf_cap;
     uint64_t rd_bytes, wr_bytes;
+
+    /* Bounded asynchronous I/O queue: one worker keeps blocking disk I/O
+     * off the guest's MMIO doorbell path. Admin commands stay synchronous. */
+    pthread_mutex_t pm;
+    pthread_cond_t pc;
+    pthread_t worker;
+    volatile int worker_stop;
+    struct NvmeIoReq {
+        int used;
+        HvNvmeSq *sq;
+        uint16_t sqid;
+        struct NvmeCmd { uint8_t opc, fuse_psdt; uint16_t cid; uint32_t nsid;
+                         uint64_t rsvd2, mptr, prp1, prp2; uint32_t cdw10,
+                         cdw11, cdw12, cdw13, cdw14, cdw15; } cmd;
+    } pending[64];
+    uint32_t pending_head, pending_tail, pending_count;
 } HvNvme;
 
 HvNvme *hv_nvme_create(HvMachine *m, HvPcie *bus, HvDisk *disk, const char *serial);

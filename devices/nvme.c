@@ -373,12 +373,11 @@ static uint8_t *ensure_io_buf(HvNvme *nv, uint32_t bytes) {
     return nb;
 }
 
-static void process_io_cmd(HvNvme *nv, HvNvmeSq *sq, uint16_t sqid, const NvmeCmd *cmd) {
+static uint16_t process_io_cmd(HvNvme *nv, HvNvmeSq *sq, uint16_t sqid, const NvmeCmd *cmd) {
     uint16_t status = 0;
 
     if (cmd->nsid != 1 && cmd->nsid != 0xffffffffu) {
-        post_cqe(nv, sq, sqid, cmd->cid, 0, 0x000b);
-        return;
+        return 0x000b;
     }
 
     switch (cmd->opc) {
@@ -446,7 +445,34 @@ static void process_io_cmd(HvNvme *nv, HvNvmeSq *sq, uint16_t sqid, const NvmeCm
         break;
     }
 
-    post_cqe(nv, sq, sqid, cmd->cid, 0, status);
+    return status;
+}
+
+static void *nvme_worker(void *arg) {
+    HvNvme *nv = arg;
+    for (;;) {
+        pthread_mutex_lock(&nv->pm);
+        while (!nv->pending_count && !nv->worker_stop)
+            pthread_cond_wait(&nv->pc, &nv->pm);
+        if (!nv->pending_count && nv->worker_stop) {
+            pthread_mutex_unlock(&nv->pm);
+            break;
+        }
+        nv->pending[0] = nv->pending[nv->pending_head];
+        HvNvmeSq *sq = nv->pending[nv->pending_head].sq;
+        uint16_t sqid = nv->pending[nv->pending_head].sqid;
+        NvmeCmd cmd = nv->pending[nv->pending_head].cmd;
+        nv->pending_head = (nv->pending_head + 1) % (sizeof nv->pending / sizeof nv->pending[0]);
+        nv->pending_count--;
+        pthread_mutex_unlock(&nv->pm);
+
+        uint16_t status = process_io_cmd(nv, sq, sqid, &cmd);
+        pthread_mutex_lock(&nv->mu);
+        post_cqe(nv, sq, sqid, cmd.cid, 0, status);
+        pthread_mutex_unlock(&nv->mu);
+        hv_machine_wake(nv->m);
+    }
+    return NULL;
 }
 
 static void drain_sq(HvNvme *nv, uint16_t qid) {
@@ -458,8 +484,28 @@ static void drain_sq(HvNvme *nv, uint16_t qid) {
         uint64_t cmd_pa = sq->pa + (uint64_t)sq->head * 64u;
         if (hv_phys_read(nv->m, cmd_pa, &cmd, 64) != 0) break;
         if (++sq->head >= sq->size) sq->head = 0;
-        if (qid == 0) process_admin_cmd(nv, sq, &cmd);
-        else process_io_cmd(nv, sq, qid, &cmd);
+        if (qid == 0) {
+            process_admin_cmd(nv, sq, &cmd);
+        } else {
+            pthread_mutex_lock(&nv->pm);
+            if (nv->pending_count < sizeof nv->pending / sizeof nv->pending[0]) {
+                uint32_t tail = nv->pending_tail;
+                nv->pending[tail].sq = sq;
+                nv->pending[tail].sqid = qid;
+                nv->pending[tail].cmd = cmd;
+                nv->pending_tail = (tail + 1) % (sizeof nv->pending / sizeof nv->pending[0]);
+                nv->pending_count++;
+                pthread_mutex_unlock(&nv->pm);
+                pthread_cond_signal(&nv->pc);
+            } else {
+                pthread_mutex_unlock(&nv->pm);
+                uint16_t status = process_io_cmd(nv, sq, qid, &cmd);
+                pthread_mutex_lock(&nv->mu);
+                post_cqe(nv, sq, qid, cmd.cid, 0, status);
+                pthread_mutex_unlock(&nv->mu);
+                hv_machine_wake(nv->m);
+            }
+        }
     }
 }
 
@@ -595,6 +641,16 @@ HvNvme *hv_nvme_create(HvMachine *m, HvPcie *bus, HvDisk *disk, const char *seri
     nv->disk = disk;
     if (serial) snprintf(nv->serial, sizeof nv->serial, "%s", serial);
     pthread_mutex_init(&nv->mu, NULL);
+    pthread_mutex_init(&nv->pm, NULL);
+    pthread_cond_init(&nv->pc, NULL);
+    nv->worker_stop = 0;
+    {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        pthread_create(&nv->worker, &attr, nvme_worker, nv);
+        pthread_attr_destroy(&attr);
+    }
 
     /* CAP: MQES=1023, CQR=1, TO=20, DSTRD=0, CSS=1 (NVM), MPSMIN=0 (4KB), MPSMAX=4 (64KB) */
     nv->cap = 1023ull | (1ull << 16) | (20ull << 24) | (1ull << 37) | (0ull << 48) | (4ull << 52);
