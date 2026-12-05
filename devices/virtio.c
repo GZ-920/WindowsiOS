@@ -157,7 +157,7 @@ void hv_virtio_init(HvVirtio *v, HvMachine *m, int device_id, uint32_t class_cod
     v->pci.opaque = v;
     v->pci.bar_read = bar_read;
     v->pci.bar_write = bar_write;
-    hv_pci_add_bar(&v->pci, BAR, 0x4000, 1);
+    hv_pci_add_bar(&v->pci, BAR, 0x8000, 1); /* 32 KB: registers + optional MSI-X table/PBA (BAR sizes are powers of two) */
     v->pci.config[0x06] |= 0x10;                 /* capability list */
     v->pci.config[0x34] = 0x40;
     add_cap(v, 0x40, 0x50, 1, COMMON, 0x38);
@@ -187,7 +187,9 @@ void hv_virtio_enable_msix(HvVirtio *v, uint16_t nvec) {
     v->use_msix = 1;
     v->cfg_msix_vec = 0;
     for (int i = 0; i < HV_VIRTQ_MAX; i++) v->q_msix_vec[i] = (uint16_t)(1 + (i % (nvec - 1)));
-    hv_pci_add_msix(&v->pci, 0x40, 0, 0x2000, 0x3000, nvec);
+    /* Table and PBA live in the same 16 KB BAR as the virtio registers, past
+       the notify area; a non-existent BAR 0 would hang the guest at boot. */
+    hv_pci_add_msix(&v->pci, 0x40, BAR, 0x4000, 0x5000, nvec);
 }
 
 int hv_virtq_pop(HvVirtio *v, int qi, HvVirtqElem *e) {

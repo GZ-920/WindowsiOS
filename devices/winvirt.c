@@ -207,10 +207,12 @@ int hv_winvirt_create(HvWinVirt *b, HvMachine *m, HvCpu *cpu, int ncpus, uint64_
     if (disk0) b->nvme0 = hv_nvme_create(m, b->pcie, disk0, "WIN11IOS01");
     b->usb = hv_xhci_create(m, b->pcie);
     b->hda = hv_hda_create(m, b->pcie);
-    /* virtio-gpu 2D after the fixed devices so their slots never move; ramfb
-       stays the boot display until the guest driver flushes a frame.
-       WINIOS_NO_GPU=1 leaves it out. */
-    if (!getenv("WINIOS_NO_GPU")) {
+    /* virtio-gpu 2D is opt-in (WINIOS_GPU=1) until the guest driver path is
+       proven on hardware: without it the machine stays byte-for-byte the
+       configuration that already boots. When enabled it sits after the fixed
+       devices so their PCI slots never move, and ramfb stays the boot display
+       until the guest driver flushes its first frame. */
+    if (getenv("WINIOS_GPU")) {
         uint32_t gw = 1280, gh = 800;
         const char *gs = getenv("WINIOS_GPU_SIZE");
         if (gs) sscanf(gs, "%ux%u", &gw, &gh);
