@@ -365,10 +365,17 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
     case CMD_GET_CAPSET_INFO:
         rtype = RESP_ERR_INVALID_PARAMETER; /* no 3D */
         break;
-    default:
+    default: {
         LOG("unhandled command %#x\n", h.type);
+        int slot = -1;
+        for (int i = 0; i < 4; i++) {
+            if (g->unk_count[i] && g->unk_type[i] == h.type) { slot = i; break; }
+        }
+        if (slot < 0) for (int i = 0; i < 4; i++) if (!g->unk_count[i]) { slot = i; g->unk_type[i] = h.type; break; }
+        if (slot >= 0) g->unk_count[slot]++;
         rtype = RESP_ERR_UNSPEC;
         break;
+    }
     }
 out:;
     {
@@ -376,6 +383,16 @@ out:;
         g->hist_type[slot] = h.type;
         g->hist_resp[slot] = rtype;
         g->hist_n++;
+        uint32_t k = g->hist_n % 4;
+        g->last_type[k] = h.type;
+        /* resource id lives at different offsets per command; keep the first
+           dword after the header for the commands that carry one */
+        uint32_t res = 0;
+        switch (h.type) {
+        case 0x0101: case 0x0102: case 0x0107: res = b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; break;
+        default: break;
+        }
+        g->last_res[k] = res;
     }
     GpuHdr o = {.type = rtype, .flags = h.flags & FLAG_FENCE,
                 .fence_id = (h.flags & FLAG_FENCE) ? h.fence_id : 0, .ctx_id = h.ctx_id};
@@ -519,6 +536,25 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
         uint32_t slot = (g->hist_n - shown + i) % 10;
         n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
                       g->hist_type[slot], g->hist_resp[slot]);
+    }
+    if ((unsigned)n < len) {
+        n += snprintf(buf + n, len - (unsigned)n, " last=");
+        uint32_t cnt = g->hist_n < 4 ? g->hist_n : 4;
+        for (uint32_t i = 0; i < cnt && (unsigned)n < len; i++) {
+            uint32_t k = (g->hist_n - cnt + i) % 4;
+            n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
+                          g->last_type[k], g->last_res[k]);
+        }
+    }
+    if ((unsigned)n < len) {
+        n += snprintf(buf + n, len - (unsigned)n, " unk=");
+        int wrote = 0;
+        for (int i = 0; i < 4 && (unsigned)n < len; i++) {
+            if (!g->unk_count[i]) continue;
+            n += snprintf(buf + n, len - (unsigned)n, "%s%x:%u", wrote++ ? "," : "",
+                          g->unk_type[i], g->unk_count[i]);
+        }
+        if (!wrote && (unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, "-");
     }
     pthread_mutex_unlock(&g->mu);
     return n;

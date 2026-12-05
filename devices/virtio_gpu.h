@@ -42,6 +42,12 @@ typedef struct HvVirtioGpu {
     uint64_t cmds, info_reqs, edid_reqs, flushes;
     uint64_t c_create, c_unref, c_attach, c_detach, c_scanout;
     uint64_t ring_err;   /* descriptor chains we had to fail instead of dropping */
+    /* Command types we do not implement (answered with an error) and how often;
+       a driver waiting on one of these dies right after it. */
+    uint32_t unk_type[4], unk_count[4];
+    /* Last few commands with the resource id they carried, kept separate from
+       the long trace so it is never truncated. */
+    uint32_t last_type[4], last_res[4];
     /* Last few control-queue commands and the response we gave, so a driver that
        fails to start can be traced from boot_status.txt alone. */
     uint32_t hist_type[10], hist_resp[10];
