@@ -93,7 +93,7 @@ final class VMViewModel: ObservableObject {
     @Published var requestedJITMB: Int = 0 {
         didSet { WinIOSBridge.shared.requestedJITMB = UInt32(max(0, requestedJITMB)) }
     }
-    @Published var nativeTouchEnabled: Bool = UserDefaults.standard.bool(forKey: "winios.nativeTouch") {
+    @Published var nativeTouchEnabled: Bool = false {
         didSet { UserDefaults.standard.set(nativeTouchEnabled, forKey: "winios.nativeTouch") }
     }
     @Published var requestedRAMMB: Int = 0 {

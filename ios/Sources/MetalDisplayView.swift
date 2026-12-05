@@ -111,11 +111,17 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillHideNotification, object: nil)
         updateDrawableScale()
         if window != nil {
             bindVisibleLayer()
             NotificationCenter.default.addObserver(self, selector: #selector(rebindVisibleLayer),
                                                    name: UIApplication.didBecomeActiveNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow(_:)),
+                                               name: UIResponder.keyboardWillShowNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)),
+                                               name: UIResponder.keyboardWillHideNotification, object: nil)
             DispatchQueue.main.async { [weak self] in self?.rebindVisibleLayer() }
             DispatchQueue.main.async { [weak self] in self?.keepKeyboardFocus() }
         }
@@ -133,6 +139,20 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
         bindVisibleLayer()
     }
 
+    private var keyboardHeight: CGFloat = 0
+
+    @objc private func keyboardWillShow(_ note: Notification) {
+        if let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+            keyboardHeight = frame.height
+        }
+        DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
+    }
+
+    @objc private func keyboardWillHide(_ note: Notification) {
+        keyboardHeight = 0
+        DispatchQueue.main.async { [weak self] in self?.setNeedsLayout() }
+    }
+
     private func bindVisibleLayer() {
         guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
         let size = metalLayer.drawableSize
@@ -145,12 +165,13 @@ final class MetalCanvasUIView: UIView, UIKeyInput {
         let scale = window?.screen.scale ?? UIScreen.main.scale
         contentScaleFactor = scale
         metalLayer.contentsScale = scale
+        let displayH = max(1.0, bounds.height - keyboardHeight)
         let w = max(1.0, bounds.width * scale)
-        let h = max(1.0, bounds.height * scale)
+        let h = max(1.0, displayH * scale)
         metalLayer.drawableSize = CGSize(width: w, height: h)
         metalLayer.contentsGravity = .resizeAspect
         if let winBounds = window?.bounds.size, winBounds.width > 0 {
-            WinIOSBridge.shared.updateScreenSize(winBounds, scale: scale)
+            WinIOSBridge.shared.updateScreenSize(CGSize(width: winBounds.width, height: max(1, winBounds.height - keyboardHeight)), scale: scale)
         }
     }
 

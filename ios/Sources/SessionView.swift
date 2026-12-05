@@ -65,7 +65,7 @@ struct SessionView: View {
                     .preferredColorScheme(.dark)
             }
             .fileImporter(isPresented: $showingFileImporter,
-                          allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                          allowedContentTypes: [.data, .folder, .item], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): vm.importFiles(urls)
                 case .failure(let error): vm.importedFilesMessage = error.localizedDescription

@@ -575,7 +575,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     os_unfair_lock_unlock(&_metricsLock);
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: applevm-async-nvme-v7\n"
+        @"build: applevm-fixes-v8\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -646,7 +646,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 }
 
 - (void)sendTouchNormalizedX:(double)x y:(double)y contactID:(uint32_t)contactID down:(BOOL)down {
-    if (!_vmRunning) return;
+    if (!_vmRunning || !board.usb) return;
     hv_winvm_send_touch(x, y, contactID, down ? 1 : 0);
 }
 
