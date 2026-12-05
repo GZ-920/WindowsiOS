@@ -366,6 +366,12 @@ static uint32_t handle2d(HvVirtioGpu *g, const HvVirtqElem *e, uint8_t *resp, ui
         break;
     }
 out:;
+    {
+        uint32_t slot = g->hist_n % 10;
+        g->hist_type[slot] = h.type;
+        g->hist_resp[slot] = rtype;
+        g->hist_n++;
+    }
     GpuHdr o = {.type = rtype, .flags = h.flags & FLAG_FENCE,
                 .fence_id = (h.flags & FLAG_FENCE) ? h.fence_id : 0, .ctx_id = h.ctx_id};
     memcpy(resp, &o, sizeof o);
@@ -430,7 +436,10 @@ HvVirtioGpu *hv_virtio_gpu_create(HvMachine *m, HvPcie *bus, HvFbDisplay *fb,
     v->notify = notify;
     v->config_write = config_write;
     v->on_reset = on_reset;
-    hv_virtio_enable_msix(v, 3);
+    /* viogpudo.inf sets MessageNumberLimit = 4 and refuses to start when fewer
+       vectors are available (Code 43, no command ever sent). config vector plus
+       one per queue covers that. */
+    hv_virtio_enable_msix(v, 4);
     g->fb = fb;
     pthread_mutex_init(&g->mu, NULL);
     g->pref_w = (pref_w >= 640 && pref_w <= MAX_DIM) ? pref_w : 1024;
@@ -448,10 +457,21 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
     pthread_mutex_lock(&g->mu);
     HvVgpuRes *r = find_res(g, g->scanout_res);
     int n = snprintf(buf, len,
-                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d",
+                     "gpu2d: resets=%u driver_ok=%d scanout=%ux%u pref=%ux%u cmds=%llu flushes=%llu msix=%d feat=%llx/%llx status=%u",
                      g->resets, (g->vio.status & 4) != 0, r ? r->width : 0, r ? r->height : 0,
                      g->pref_w, g->pref_h, (unsigned long long)g->cmds,
-                     (unsigned long long)g->flushes, hv_pci_msix_enabled(&g->vio.pci));
+                     (unsigned long long)g->flushes, hv_pci_msix_enabled(&g->vio.pci),
+                     (unsigned long long)g->vio.features,
+                     (unsigned long long)g->vio.driver_features,
+                     (unsigned)g->vio.status);
+    /* command trace: oldest first, as type:response pairs */
+    uint32_t shown = g->hist_n < 10 ? g->hist_n : 10;
+    if ((unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, " hist=");
+    for (uint32_t i = 0; i < shown && (unsigned)n < len; i++) {
+        uint32_t slot = (g->hist_n - shown + i) % 10;
+        n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
+                      g->hist_type[slot], g->hist_resp[slot]);
+    }
     pthread_mutex_unlock(&g->mu);
     return n;
 }

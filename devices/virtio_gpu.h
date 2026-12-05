@@ -40,6 +40,10 @@ typedef struct HvVirtioGpu {
     uint32_t resets;
     uint32_t info_w, info_h;
     uint64_t cmds, info_reqs, edid_reqs, flushes;
+    /* Last few control-queue commands and the response we gave, so a driver that
+       fails to start can be traced from boot_status.txt alone. */
+    uint32_t hist_type[10], hist_resp[10];
+    uint32_t hist_n;
 } HvVirtioGpu;
 
 HvVirtioGpu *hv_virtio_gpu_create(HvMachine *m, HvPcie *bus, HvFbDisplay *fb,
