@@ -23,7 +23,8 @@ typedef void (^WinIOSStateCallback)(void);
 @property (nonatomic, readonly) uint64_t presentedFrames;
 @property (nonatomic, readonly) uint64_t availableMemoryMB;
 @property (nonatomic) BOOL gpu2DEnabled;
-@property (nonatomic) BOOL gpuMSIXEnabled; /* NO keeps virtio-gpu on legacy line interrupts */ /* experimental virtio-gpu 2D; auto-disabled after a failed boot */
+@property (nonatomic) BOOL gpuMSIXEnabled;
+@property (nonatomic) BOOL gpuScanoutEnabled; /* NO answers scanout but keeps ramfb on screen */ /* NO keeps virtio-gpu on legacy line interrupts */ /* experimental virtio-gpu 2D; auto-disabled after a failed boot */
 @property (nonatomic) uint64_t requestedRAMMB; /* 0 = automatic; applied on next VM start */
 @property (nonatomic, readonly) BOOL usbKeyboardReady;
 @property (nonatomic, readonly) BOOL usbTabletReady;

@@ -389,9 +389,24 @@ static void notify(HvVirtio *v, int q) {
     static HvVirtqElem e;
     static uint8_t resp[HDR + 8 + 1024];
     if (q == CURSORQ) {
+        /* Every virtio-gpu command gets a response header, cursor commands
+           included. Completing one with zero bytes written leaves the driver
+           reading uninitialised guest memory for type/fence_id, which makes it
+           retire the wrong request and fault later inside a DPC. */
         int any = 0;
         while (hv_virtq_pop(v, q, &e) > 0) {
-            hv_virtq_push(v, q, &e, 0);
+            uint8_t req[HDR + 32];
+            memset(req, 0, sizeof req);
+            uint32_t got = hv_virtq_read(v, &e, 0, req, sizeof req);
+            GpuHdr h;
+            memcpy(&h, req, sizeof h);
+            GpuHdr o = {.type = got < HDR ? RESP_ERR_UNSPEC : RESP_OK_NODATA,
+                        .flags = h.flags & FLAG_FENCE,
+                        .fence_id = (h.flags & FLAG_FENCE) ? h.fence_id : 0,
+                        .ctx_id = h.ctx_id};
+            memcpy(resp, &o, sizeof o);
+            uint32_t n = hv_virtq_write(v, &e, 0, resp, (uint32_t)sizeof o);
+            hv_virtq_push(v, q, &e, n);
             any = 1;
         }
         if (any) hv_virtio_interrupt_q(v, q);

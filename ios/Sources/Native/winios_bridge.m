@@ -193,6 +193,15 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"winios.gpu2d.msix"];
 }
 
+- (BOOL)gpuScanoutEnabled {
+    NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:@"winios.gpu2d.scanout"];
+    return n ? n.boolValue : YES;
+}
+
+- (void)setGpuScanoutEnabled:(BOOL)enabled {
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"winios.gpu2d.scanout"];
+}
+
 - (BOOL)gpu2DFailedBefore {
     return [[NSUserDefaults standardUserDefaults] boolForKey:@"winios.gpu2d.failed"];
 }
@@ -487,6 +496,8 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         setenv("WINIOS_GPU", "1", 1);
         if (self.gpuMSIXEnabled) setenv("WINIOS_GPU_MSIX", "1", 1);
         else setenv("WINIOS_GPU_MSIX", "0", 1);
+        if (self.gpuScanoutEnabled) unsetenv("WINIOS_GPU_NO_SCANOUT");
+        else setenv("WINIOS_GPU_NO_SCANOUT", "1", 1);
     } else {
         unsetenv("WINIOS_GPU");
     }
@@ -628,7 +639,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-irqfix-v5\n"
+        @"build: gpu2d-cursfix-v6\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
