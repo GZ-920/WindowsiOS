@@ -4,6 +4,8 @@
 #include "hvsparse.h"
 #include "share.h"
 #include "winios_jit.h"
+
+#import "import_disk.h"
 #include "winvm.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -457,6 +459,17 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *varsPath = [dir stringByAppendingPathComponent:@"vars.fd"];
     NSString *diskPath = [dir stringByAppendingPathComponent:@"windows11.img"];
 
+    /* Files picked on the iPad live in Shared; the guest can only see them when
+       they arrive as a disk. A FAT16 image attached as the read-only second NVMe
+       disk is the one path that needs no guest networking or drivers. */
+    NSString *importsPath = [dir stringByAppendingPathComponent:@"imports.img"];
+    NSError *importError = nil;
+    NSString *importsDisk = WinIOSBuildImportDisk(sharedDir, importsPath, &importError);
+    if (importError) {
+        _vmStatus = [NSString stringWithFormat:@"导入磁盘: %@", importError.localizedDescription];
+        [self notifyChanged];
+    }
+
     _configuredRamMB = ramMB;
     _configuredCPUs = 4;
 
@@ -468,7 +481,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         .code_fd = codePath.fileSystemRepresentation,
         .vars_fd = varsPath.fileSystemRepresentation,
         .disk0 = diskPath.fileSystemRepresentation,
-        .disk1 = NULL,
+        .disk1 = importsDisk ? importsDisk.fileSystemRepresentation : NULL,
         .share_dir = sharedDir.fileSystemRepresentation,
         .share_sock = shareSock.fileSystemRepresentation,
         .ncpus = _configuredCPUs,
