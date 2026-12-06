@@ -92,6 +92,7 @@ final class VMViewModel: ObservableObject {
     /// Height covered by the on-screen keyboard, so the Windows desktop can be
     /// moved above it instead of hiding behind it.
     @Published var keyboardBottomInset: CGFloat = 0
+    @Published var gpuAutoDisabled: Bool = WinIOSBridge.shared.gpuAutoDisabled
     @Published var gpuScanoutEnabled: Bool = WinIOSBridge.shared.gpuScanoutEnabled {
         didSet { WinIOSBridge.shared.gpuScanoutEnabled = gpuScanoutEnabled }
     }

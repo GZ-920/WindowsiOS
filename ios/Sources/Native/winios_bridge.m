@@ -208,6 +208,10 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"winios.gpu2d.scanout"];
 }
 
+- (BOOL)gpuAutoDisabled {
+    return self.gpu2DFailedBefore;
+}
+
 - (BOOL)gpu2DFailedBefore {
     return [[NSUserDefaults standardUserDefaults] boolForKey:@"winios.gpu2d.failed"];
 }
@@ -653,7 +657,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-retry-v9\n"
+        @"build: gpu2d-state-v10\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
@@ -675,6 +679,8 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         @"touch_delivered: %llu\n"
         @"touch_ctl_requests: %llu\n"
         @"gpu: %@\n"
+        @"gpu_enabled: %d\n"
+        @"gpu_auto_off: %d\n"
         @"share_up: %d\n"
         @"oauth_safari: %d\n"
         @"hinge_status: %ld\n"
@@ -705,6 +711,8 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
         touchDelivered,
         touchCtl,
         gpuLine,
+        self.gpu2DEnabled ? 1 : 0,
+        self.gpu2DFailedBefore ? 1 : 0,
         running ? hv_winvm_share_up() : 0,
         hv_share_url_handler_enabled(),
         (long)hingeStatus,

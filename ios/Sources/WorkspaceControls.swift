@@ -73,6 +73,11 @@ struct WorkspaceSettingsView: View {
                     Toggle("virtio-gpu 2D", isOn: $vm.gpu2DEnabled)
                     Toggle("使用 MSI-X 中断", isOn: $vm.gpuMSIXEnabled)
                     Toggle("接管显示（排查蓝屏用）", isOn: $vm.gpuScanoutEnabled)
+                    if vm.gpuAutoDisabled {
+                        Label("上次启动失败已自动关闭。请先到 Windows 里删除旧的 viogpu 驱动，再打开上面的开关。", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
                     Text("重启虚拟机后生效。宿主要先创建虚拟显卡，Windows 里再用 virtio-win 的 viogpudo 驱动绑定；驱动缺失时仍用原来的 ramfb 显示。若开机后 150 秒没有画面，会自动关闭并在下次启动恢复。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
