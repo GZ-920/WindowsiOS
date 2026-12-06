@@ -530,23 +530,8 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
                      (unsigned long long)g->c_attach, (unsigned long long)g->c_detach,
                      (unsigned long long)g->c_scanout,
                      (unsigned long long)g->ring_err);
-    /* command trace: oldest first, as type:response pairs */
-    uint32_t shown = g->hist_n < 10 ? g->hist_n : 10;
-    if ((unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, " hist=");
-    for (uint32_t i = 0; i < shown && (unsigned)n < len; i++) {
-        uint32_t slot = (g->hist_n - shown + i) % 10;
-        n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
-                      g->hist_type[slot], g->hist_resp[slot]);
-    }
-    if ((unsigned)n < len) {
-        n += snprintf(buf + n, len - (unsigned)n, " last=");
-        uint32_t cnt = g->hist_n < 4 ? g->hist_n : 4;
-        for (uint32_t i = 0; i < cnt && (unsigned)n < len; i++) {
-            uint32_t k = (g->hist_n - cnt + i) % 4;
-            n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
-                          g->last_type[k], g->last_res[k]);
-        }
-    }
+
+    /* Short fields first so that a long trace can never truncate them away. */
     if ((unsigned)n < len) {
         n += snprintf(buf + n, len - (unsigned)n, " cfg=");
         uint32_t c = g->vio.cfg_n < 8 ? g->vio.cfg_n : 8;
@@ -565,6 +550,15 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
                           g->unk_type[i], g->unk_count[i]);
         }
         if (!wrote && (unsigned)n < len) n += snprintf(buf + n, len - (unsigned)n, "-");
+    }
+    if ((unsigned)n < len) {
+        n += snprintf(buf + n, len - (unsigned)n, " last=");
+        uint32_t cnt = g->hist_n < 4 ? g->hist_n : 4;
+        for (uint32_t i = 0; i < cnt && (unsigned)n < len; i++) {
+            uint32_t k = (g->hist_n - cnt + i) % 4;
+            n += snprintf(buf + n, len - (unsigned)n, "%s%x:%x", i ? "," : "",
+                          g->last_type[k], g->last_res[k]);
+        }
     }
     pthread_mutex_unlock(&g->mu);
     return n;
