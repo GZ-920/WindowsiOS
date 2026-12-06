@@ -76,7 +76,7 @@ static void set64(uint64_t *f, uint64_t off, uint64_t v, unsigned size) {
 static void common_write(HvVirtio *v, uint64_t off, uint64_t val, unsigned size) {
     HvVirtq *q = v->qsel < v->nq ? &v->q[v->qsel] : NULL;
     if (v->trace_cfg) {
-        uint32_t slot = v->cfg_n % 8;
+        uint32_t slot = v->cfg_n % 16;
         v->cfg_off[slot] = (uint16_t)off;
         v->cfg_val[slot] = (uint32_t)val;
         v->cfg_n++;

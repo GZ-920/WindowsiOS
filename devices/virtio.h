@@ -52,8 +52,8 @@ typedef struct HvVirtio {
     /* Optional trace of driver writes to the common config, so a driver that
        fails during device start can be followed step by step. */
     int trace_cfg;
-    uint16_t cfg_off[8];
-    uint32_t cfg_val[8];
+    uint16_t cfg_off[16];
+    uint32_t cfg_val[16];
     uint32_t cfg_n;
     void (*config_write)(struct HvVirtio *v, uint32_t off, uint64_t val, unsigned size);
     void *dev;

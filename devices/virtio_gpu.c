@@ -534,9 +534,9 @@ int hv_virtio_gpu_describe(HvVirtioGpu *g, char *buf, unsigned len) {
     /* Short fields first so that a long trace can never truncate them away. */
     if ((unsigned)n < len) {
         n += snprintf(buf + n, len - (unsigned)n, " cfg=");
-        uint32_t c = g->vio.cfg_n < 8 ? g->vio.cfg_n : 8;
+        uint32_t c = g->vio.cfg_n < 16 ? g->vio.cfg_n : 16;
         for (uint32_t i = 0; i < c && (unsigned)n < len; i++) {
-            uint32_t k = (g->vio.cfg_n - c + i) % 8;
+            uint32_t k = (g->vio.cfg_n - c + i) % 16;
             n += snprintf(buf + n, len - (unsigned)n, "%s%x=%x", i ? "," : "",
                           g->vio.cfg_off[k], g->vio.cfg_val[k]);
         }

@@ -189,10 +189,12 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 }
 
 - (BOOL)gpuMSIXEnabled {
-    /* Off by default: viogpudo drives the display over the legacy line but
-       crashed during setup whenever the MSI-X capability was present. */
+    /* The driver advertises MSISupported=1 and dies during setup when the
+       capability is missing (cfg trace: it programs the queues, sets
+       queue_msix_vector = 0xffff and never reaches DRIVER_OK). With the
+       capability present it runs for hundreds of frames, so keep it on. */
     NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:@"winios.gpu2d.msix"];
-    return n ? n.boolValue : NO;
+    return n ? n.boolValue : YES;
 }
 
 - (void)setGpuMSIXEnabled:(BOOL)enabled {
@@ -657,7 +659,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-state-v10\n"
+        @"build: gpu2d-msixon-v11\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
