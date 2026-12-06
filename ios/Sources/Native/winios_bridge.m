@@ -181,7 +181,11 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
 }
 
 - (void)setGpu2DEnabled:(BOOL)enabled {
-    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"winios.gpu2d"];
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    [d setBool:enabled forKey:@"winios.gpu2d"];
+    /* Turning the switch on by hand is a deliberate retry: clear the mark the
+       watchdog left, otherwise the device would silently never be created. */
+    if (enabled) [d setBool:NO forKey:@"winios.gpu2d.failed"];
 }
 
 - (BOOL)gpuMSIXEnabled {
@@ -649,7 +653,7 @@ static void unpack_progress_cb(uint64_t done, uint64_t total, void *opaque) {
     NSString *gpuLine = [NSString stringWithUTF8String:gpuBuf] ?: @"off";
 
     NSString *txt = [NSString stringWithFormat:
-        @"build: gpu2d-bootfix-v8\n"
+        @"build: gpu2d-retry-v9\n"
         @"vm_running: %@\n"
         @"vm_status: %@\n"
         @"jit_live: %@\n"
