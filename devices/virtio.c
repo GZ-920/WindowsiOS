@@ -203,6 +203,10 @@ void hv_virtio_enable_msix(HvVirtio *v, uint16_t nvec) {
     /* 0x80: right after the virtio capabilities at 0x40..0x70. Placing it at
        0x40 would overwrite the common-config capability and corrupt the chain. */
     hv_pci_add_msix(&v->pci, 0x80, BAR, 0x4000, 0x5000, nvec);
+    /* A PCIe capability as well: Windows never sets the MSI-X Enable bit for a
+       plain PCI endpoint on ARM64 (every run so far shows msix=0), while the
+       NVMe device, which has one, does use MSI-X. */
+    hv_pci_add_pcie_cap(&v->pci, 0x90);
 }
 
 int hv_virtq_pop(HvVirtio *v, int qi, HvVirtqElem *e) {
